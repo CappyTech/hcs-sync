@@ -13,6 +13,7 @@ const {
   parseTaxYear, taxYearOf, payRunRef, normaliseEmployee, normalisePayRunEntry,
 } = await import('../src/staffology/normalise.js');
 const { createStaffologyClient } = await import('../src/staffology/client.js');
+const { createApiLogRecorder, formatQuery, apiLogTtlDays } = await import('../src/staffology/apiLog.js');
 const { runStaffologySync, resolveEmployerId, periodClosedLocally } = await import('../src/staffology/run.js');
 const { triggerStaffologySync, state } = await import('../src/staffology/controller.js');
 const { resolveStaffologySettings, staffologyMayBeConfigured } = await import('../src/staffology/settings.js');
@@ -307,7 +308,7 @@ describe('staffology controller', () => {
     const run = vi.fn(async () => ({ errors: [], employees: {}, payRuns: {}, entries: {} }));
     const out = await triggerStaffologySync({ run, resolveSettings: async () => ({ apiKey: 'app-key', employerId: 'er', source: 'hcs-app' }) });
     await out.promise;
-    expect(run).toHaveBeenCalledWith({ settings: { apiKey: 'app-key', employerId: 'er', source: 'hcs-app' } });
+    expect(run).toHaveBeenCalledWith({ settings: { apiKey: 'app-key', employerId: 'er', source: 'hcs-app' }, requestedBy: 'system' });
     expect(state.settingsSource).toBe('hcs-app');
     config.staffologyApiKey = prev;
   });
@@ -334,3 +335,58 @@ describe('staffology controller', () => {
     config.staffologyApiKey = prev;
   });
 });
+
+describe('staffology API log', () => {
+  beforeEach(() => httpGet.mockReset());
+
+  it('reports every attempt, including retries, without the key or the body', async () => {
+    httpGet
+      .mockRejectedValueOnce({ message: 'busy', response: { status: 429, headers: {} } })
+      .mockResolvedValueOnce({ status: 200, data: { secret: 'payroll' } });
+    const seen = [];
+    const c = createStaffologyClient({ apiKey: 'k-secret', retryDelayMs: 1, onRequest: (e) => seen.push(e) });
+    await c.get('/employers/er-1/employees', { pageNum: 0 });
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatchObject({ method: 'GET', path: '/employers/er-1/employees', status: 429, ok: false, attempt: 1, retrying: true });
+    expect(seen[1]).toMatchObject({ status: 200, ok: true, attempt: 2 });
+    expect(JSON.stringify(seen)).not.toMatch(/k-secret|payroll/);
+  });
+
+  it('a throwing hook never breaks the request', async () => {
+    httpGet.mockResolvedValueOnce({ data: [1] });
+    const c = createStaffologyClient({ apiKey: 'k', onRequest: () => { throw new Error('boom'); } });
+    await expect(c.get('/x')).resolves.toEqual([1]);
+  });
+
+  it('buffers rows and writes them in batches; a failed write is dropped, not thrown', async () => {
+    const insertMany = vi.fn().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('no grant'));
+    const rec = createApiLogRecorder({ model: { insertMany }, runId: 'r1', requestedBy: 'cron', batchSize: 2 });
+    rec.record({ path: '/a', params: { pageNum: 0, ordinal: undefined }, status: 200, ok: true });
+    rec.record({ path: '/b', status: 404, ok: false, error: 'Not found' });
+    rec.record({ path: '/c', status: 500, ok: false });
+    await rec.flush();
+    expect(insertMany).toHaveBeenCalledTimes(2);
+    expect(insertMany.mock.calls[0][0][0]).toMatchObject({ source: 'hcs-sync', runId: 'r1', requestedBy: 'cron', path: '/a', query: 'pageNum=0' });
+    expect(rec.stats()).toEqual({ written: 2, dropped: 1, buffered: 0 });
+  });
+
+  it('formats queries and reads the retention setting', () => {
+    expect(formatQuery({ pageNum: 1, pageSize: 100 })).toBe('pageNum=1&pageSize=100');
+    expect(formatQuery(null)).toBe('');
+    expect(apiLogTtlDays({})).toBe(30);
+    expect(apiLogTtlDays({ STAFFOLOGY_API_LOG_DAYS: '7' })).toBe(7);
+    expect(apiLogTtlDays({ STAFFOLOGY_API_LOG_DAYS: 'x' })).toBe(30);
+  });
+
+  it('a run flushes the log it was given and returns its run id', async () => {
+    const flush = vi.fn(async () => {});
+    const { models } = fakeModels();
+    const r = await runStaffologySync({
+      client: fakeClient(), models, upsert: async () => ({ upserted: 0, modified: 0 }),
+      apiLog: { record: () => {}, flush }, now: new Date('2026-07-01T12:00:00Z'),
+    });
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(r.runId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+

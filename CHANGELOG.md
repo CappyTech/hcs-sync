@@ -2,6 +2,11 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.21.0] - 2026-12-05
+
+### Added
+- **Staffology API log.** Every HTTP attempt hcs-sync makes to Staffology, retries included, is written to a new `staffologyapilogs` collection in the Staffology database: time, run ID, trigger, method, path, query, status, duration and error message. Response bodies (payroll data) and the API key are never logged. Writes are buffered per run and best-effort, so a log failure never fails a sync. Rows expire after `STAFFOLOGY_API_LOG_DAYS` (new optional env, default 30) via a TTL index. hcs-app 6.173.0 shows the log. Each Staffology run result now carries a `runId`.
+
 ## [0.20.0] - 2026-11-27
 
 ### Added
