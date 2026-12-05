@@ -23,6 +23,9 @@ export function createStaffologyClient({
   baseURL = config.staffologyBaseUrl,
   timeout = config.timeoutMs,
   retryDelayMs = 1000,
+  // Called once per HTTP attempt with { method, path, params, status, ok,
+  // durationMs, attempt, retrying, error } — see ./apiLog.js. Never throws into the request.
+  onRequest = null,
 } = {}) {
   if (!apiKey) throw new Error('STAFFOLOGY_API_KEY is not set');
 
@@ -33,14 +36,26 @@ export function createStaffologyClient({
     headers: { Accept: 'application/json' },
   });
 
+  const report = (entry) => {
+    if (!onRequest) return;
+    try { onRequest(entry); } catch { /* logging must never break a request */ }
+  };
+
   async function get(path, params = {}) {
     for (let attempt = 0; ; attempt += 1) {
+      const at = new Date();
+      const t0 = Date.now();
       try {
         const res = await http.get(path, { params });
+        report({ at, method: 'GET', path, params, status: res?.status ?? 200, ok: true, durationMs: Date.now() - t0, attempt: attempt + 1 });
         return res.data;
       } catch (err) {
         const status = err?.response?.status;
         const retryable = status === 429 || (status >= 500 && status < 600) || err?.code === 'ECONNRESET';
+        report({
+          at, method: 'GET', path, params, status: status ?? null, ok: false, durationMs: Date.now() - t0,
+          attempt: attempt + 1, retrying: retryable && attempt < MAX_RETRIES, error: err?.message || 'error',
+        });
         if (!retryable || attempt >= MAX_RETRIES) {
           const e = new Error(`Staffology GET ${path} failed${status ? ` (${status})` : ''}: ${err?.message || 'error'}`);
           e.status = status;

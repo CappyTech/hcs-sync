@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import config from '../config.js';
 import logger from '../util/logger.js';
 import { createStaffologyClient } from './client.js';
+import { apiLogModel, createApiLogRecorder } from './apiLog.js';
 import {
   SOURCE,
   normaliseEmployee,
@@ -85,23 +87,46 @@ export async function periodClosedLocally(Entry, { taxYear, payPeriod, period, o
 
 export async function runStaffologySync({
   settings = { apiKey: config.staffologyApiKey, employerId: config.staffologyEmployerId },
-  client = createStaffologyClient({ apiKey: settings.apiKey }),
+  client,
   models,
   upsert,
+  // Recorder for the Staffology API log (./apiLog.js); built on the Staffology
+  // database when this run opens it itself, otherwise off unless passed.
+  apiLog,
+  requestedBy = 'system',
   now = new Date(),
   yearsBack = config.staffologyYearsBack,
 } = {}) {
+  const runId = crypto.randomUUID();
   if (!models || !upsert) {
     const { getStaffologyConnection } = await import('../db/mongoose.js');
     const { payrollModels, upsertBySourceId } = await import('../server/models/payroll.js');
-    models = models || payrollModels(await getStaffologyConnection());
+    const conn = await getStaffologyConnection();
+    models = models || payrollModels(conn);
     upsert = upsert || upsertBySourceId;
     if (!models) throw new Error('Installed @cappytech/hcs-schemas has no payroll entities (needs 3.1.0 or later)');
+    if (apiLog === undefined) {
+      try {
+        apiLog = createApiLogRecorder({ model: apiLogModel(conn), runId, requestedBy });
+      } catch (err) {
+        logger.warn({ err: err?.message }, 'Staffology API log unavailable; syncing without it');
+      }
+    }
   }
+  client = client || createStaffologyClient({ apiKey: settings.apiKey, onRequest: apiLog?.record });
   const { PayrollEmployee, PayrollPayRunEntry } = models;
 
+  try {
+    return await syncWith({ client, settings, PayrollEmployee, PayrollPayRunEntry, upsert, now, yearsBack, runId });
+  } finally {
+    await apiLog?.flush?.();
+  }
+}
+
+async function syncWith({ client, settings, PayrollEmployee, PayrollPayRunEntry, upsert, now, yearsBack, runId }) {
   const started = Date.now();
   const result = {
+    runId,
     employerId: null,
     employees: { fetched: 0, upserted: 0, modified: 0 },
     payRuns: { listed: 0, fetched: 0, skippedClosed: 0 },

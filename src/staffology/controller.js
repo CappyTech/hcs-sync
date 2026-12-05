@@ -52,7 +52,7 @@ export async function triggerStaffologySync({ requestedBy = 'system', run, resol
   const promise = (async () => {
     try {
       const runFn = run || (await import('./run.js')).runStaffologySync;
-      const result = await runFn({ settings });
+      const result = await runFn({ settings, requestedBy });
       state.lastResult = result;
       state.lastError = result.errors.length ? `${result.errors.length} step(s) failed: ${result.errors[0].message}` : null;
       logger.info({ requestedBy, source: settings.source, employees: result.employees, payRuns: result.payRuns, entries: result.entries, errors: result.errors.length }, 'Staffology sync finished');
