@@ -2,6 +2,11 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.21.1] - 2026-12-06
+
+### Security
+- cross-spawn 7.1.2 (lockfile only, Dependabot).
+
 ## [0.21.0] - 2026-12-05
 
 ### Added
