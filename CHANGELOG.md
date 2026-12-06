@@ -2,6 +2,11 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.21.4] - 2026-12-06
+
+### Fixed
+- A blank sweep grace window (e.g. `BANK_SWEEP_GRACE_MS=` in a compose file) read as 0, which soft-deletes a record the first time it is missing from KashFlow. Blank or non-numeric values of the grace windows, `STALE_DETAIL_TOLERANCE_MS`, `FRESHNESS_GAP_THRESHOLD` and `STAFFOLOGY_YEARS_BACK` now fall back to their defaults; an explicit `0` still means 0.
+
 ## [0.21.3] - 2026-12-06
 
 ### Fixed

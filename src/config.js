@@ -1,6 +1,16 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+// A number from the environment where 0 is a real setting. Unset, blank
+// (`NAME=` in a compose file) or not a number all mean the default: a blank
+// grace window must never read as 0, which would soft-delete on first absence.
+function numberEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw == null || String(raw).trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 const config = {
   baseUrl: process.env.BASE_URL || process.env.KASHFLOW_BASE_URL || 'https://api.kashflow.com/v2',
   timeoutMs: Number(process.env.HTTP_TIMEOUT_MS || 30000),
@@ -24,43 +34,43 @@ const config = {
   // and has dropped individual rows between pages, so a single absence is not
   // evidence of a deletion. Default 2h ⇒ two consecutive hourly runs must agree.
   // Set to 0 to soft-delete on first absence (the pre-0.11.2 behaviour).
-  bankSweepGraceMs: Number(process.env.BANK_SWEEP_GRACE_MS ?? 2 * 60 * 60 * 1000),
+  bankSweepGraceMs: numberEnv('BANK_SWEEP_GRACE_MS', 2 * 60 * 60 * 1000),
 
   // The same window for quotes, which KashFlow deletes when it converts one to
   // an invoice. A quote absent from its customer's listing gets missingSince,
   // and deletedAt once still absent after this long. Default 2h, as for bank.
-  quoteSweepGraceMs: Number(process.env.QUOTE_SWEEP_GRACE_MS ?? 2 * 60 * 60 * 1000),
+  quoteSweepGraceMs: numberEnv('QUOTE_SWEEP_GRACE_MS', 2 * 60 * 60 * 1000),
 
   // The same for invoices and projects that disappear from their customer's
   // KashFlow listing. Both are rarely deleted and an invoice is a financial
   // record, so the default window is a day rather than 2h: a listing that is
   // wrong for a few runs never hides one.
-  invoiceSweepGraceMs: Number(process.env.INVOICE_SWEEP_GRACE_MS ?? 24 * 60 * 60 * 1000),
-  projectSweepGraceMs: Number(process.env.PROJECT_SWEEP_GRACE_MS ?? 24 * 60 * 60 * 1000),
+  invoiceSweepGraceMs: numberEnv('INVOICE_SWEEP_GRACE_MS', 24 * 60 * 60 * 1000),
+  projectSweepGraceMs: numberEnv('PROJECT_SWEEP_GRACE_MS', 24 * 60 * 60 * 1000),
 
   // The same for customers deleted from KashFlow. A deleted customer's quotes,
   // invoices and projects are swept with their own windows above.
-  customerSweepGraceMs: Number(process.env.CUSTOMER_SWEEP_GRACE_MS ?? 24 * 60 * 60 * 1000),
+  customerSweepGraceMs: numberEnv('CUSTOMER_SWEEP_GRACE_MS', 24 * 60 * 60 * 1000),
 
   // The same for purchases that disappear from their supplier's KashFlow
   // listing (a financial record, so a day, as for invoices), and for suppliers
   // deleted from KashFlow, whose purchases are swept with the purchase window.
-  purchaseSweepGraceMs: Number(process.env.PURCHASE_SWEEP_GRACE_MS ?? 24 * 60 * 60 * 1000),
-  supplierSweepGraceMs: Number(process.env.SUPPLIER_SWEEP_GRACE_MS ?? 24 * 60 * 60 * 1000),
+  purchaseSweepGraceMs: numberEnv('PURCHASE_SWEEP_GRACE_MS', 24 * 60 * 60 * 1000),
+  supplierSweepGraceMs: numberEnv('SUPPLIER_SWEEP_GRACE_MS', 24 * 60 * 60 * 1000),
 
   // Debug page: how far syncedAt may lead detailSyncedAt before the diagnosis
   // reports STALE_DETAIL. A record created in a run gets syncedAt when it is
   // first written and detailSyncedAt from a clock taken when the detail phase
   // began, so within one run syncedAt can lead by up to that phase's length
   // (runs take ~6 min). Default 1h covers a slow run several times over.
-  staleDetailToleranceMs: Number(process.env.STALE_DETAIL_TOLERANCE_MS ?? 60 * 60 * 1000),
+  staleDetailToleranceMs: numberEnv('STALE_DETAIL_TOLERANCE_MS', 60 * 60 * 1000),
 
   // Freshness check (src/sync/freshness.js): after each run, the highest stored
   // quote/invoice/project/purchase Number is compared with KashFlow's next free
   // number. A gap larger than this many documents makes the run "completed with
   // warnings" and posts to Discord. A few recently-deleted documents at the top
   // of a sequence legitimately leave a small gap, hence not 0.
-  freshnessGapThreshold: Number(process.env.FRESHNESS_GAP_THRESHOLD ?? 5),
+  freshnessGapThreshold: numberEnv('FRESHNESS_GAP_THRESHOLD', 5),
 
   // Staffology payroll (src/staffology/). Off unless STAFFOLOGY_API_KEY is set.
   // Read-only: employees and pay run results go to their own database
@@ -71,7 +81,7 @@ const config = {
   staffologyBaseUrl: process.env.STAFFOLOGY_BASE_URL || 'https://api.staffology.co.uk',
   staffologyEmployerId: process.env.STAFFOLOGY_EMPLOYER_ID || '',
   staffologyDbName: process.env.STAFFOLOGY_DB_NAME || 'staffology',
-  staffologyYearsBack: Number(process.env.STAFFOLOGY_YEARS_BACK ?? 1),
+  staffologyYearsBack: numberEnv('STAFFOLOGY_YEARS_BACK', 1),
 };
 
 export default config;
