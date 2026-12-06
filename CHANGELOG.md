@@ -2,10 +2,20 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
-## [0.21.2] - 2026-12-06
+## [0.21.4] - 2026-12-06
 
 ### Fixed
 - A blank sweep grace window (e.g. `BANK_SWEEP_GRACE_MS=` in a compose file) read as 0, which soft-deletes a record the first time it is missing from KashFlow. Blank or non-numeric values of the grace windows, `STALE_DETAIL_TOLERANCE_MS`, `FRESHNESS_GAP_THRESHOLD` and `STAFFOLOGY_YEARS_BACK` now fall back to their defaults; an explicit `0` still means 0.
+
+## [0.21.3] - 2026-12-06
+
+### Fixed
+- Tests that could not fail now test the real code:
+  - `isMongoAuthError` ran zero assertions; it is now exported and tested directly.
+  - Logger redaction is proven on a real log line (`createLogger(stream)`; the default logger is unchanged).
+  - KashFlow token TTL expiry is tested with fake timers instead of clearing the cache.
+  - A failed bank account fetch never sweeps that account: now asserted on the real pipeline instead of the source text.
+  - Removed tests that only checked values built inside the test, and corrected comments that wrongly said deepDiff walks stored keys at the top level.
 
 ## [0.21.1] - 2026-12-06
 

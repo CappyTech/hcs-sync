@@ -255,18 +255,36 @@ describe('src/db/mongo.js – ensureKashflowIndexes()', () => {
 });
 
 describe('src/db/mongo.js – isMongoAuthError()', () => {
-  it('detects "requires authentication" message', async () => {
+  it('recognises auth failures by message or code 13', async () => {
     process.env.MONGO_HOST = 'localhost';
-    // isMongoAuthError is not exported, but we can test it indirectly through ensureKashflowIndexes
-    // Actually let's check if it's exported
-    const mod = await import('../src/db/mongo.js');
-    // If not exported, test via ensureKashflowIndexes wrapping behavior
-    if (typeof mod.isMongoAuthError === 'function') {
-      expect(mod.isMongoAuthError(new Error('requires authentication'))).toBe(true);
-      expect(mod.isMongoAuthError(new Error('not authorized'))).toBe(true);
-      expect(mod.isMongoAuthError(new Error('Authentication failed'))).toBe(true);
-      expect(mod.isMongoAuthError({ code: 13, message: '' })).toBe(true);
-      expect(mod.isMongoAuthError(new Error('some other error'))).toBe(false);
-    }
+    const { isMongoAuthError } = await import('../src/db/mongo.js');
+    expect(isMongoAuthError(new Error('command find requires authentication'))).toBe(true);
+    expect(isMongoAuthError(new Error('not authorized on db to execute command'))).toBe(true);
+    expect(isMongoAuthError(new Error('Authentication failed.'))).toBe(true);
+    expect(isMongoAuthError({ code: 13, message: '' })).toBe(true);
+  });
+
+  it('rejects non-auth errors and empty input', async () => {
+    process.env.MONGO_HOST = 'localhost';
+    const { isMongoAuthError } = await import('../src/db/mongo.js');
+    expect(isMongoAuthError(new Error('connection timed out'))).toBe(false);
+    expect(isMongoAuthError({ code: 11000, message: 'E11000 duplicate key' })).toBe(false);
+    expect(isMongoAuthError(undefined)).toBe(false);
+    expect(isMongoAuthError(null)).toBe(false);
+  });
+
+  it('lets ensureKashflowIndexes rethrow non-auth errors unchanged', async () => {
+    process.env.MONGO_HOST = 'localhost';
+    const { ensureKashflowIndexes } = await import('../src/db/mongo.js');
+    const otherErr = new Error('connection timed out');
+    const mockDb = {
+      collection: vi.fn(() => ({
+        createIndex: vi.fn().mockRejectedValue(otherErr),
+        dropIndex: vi.fn().mockResolvedValue(undefined),
+        updateMany: vi.fn().mockResolvedValue({}),
+        indexes: vi.fn().mockResolvedValue([]),
+      })),
+    };
+    await expect(ensureKashflowIndexes(mockDb)).rejects.toBe(otherErr);
   });
 });

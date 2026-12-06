@@ -246,6 +246,10 @@ describe('run() end to end', () => {
   });
 
   it('keeps both halves of an internal transfer, scoped to the feed account', () => {
+    // Transfer 9 carries KashFlow's own AccountId 1 in both feeds. Only the
+    // feed account identifies the ledger line, so the row is stamped with it
+    // and the upsert filter is scoped by it: without the stamp the hash
+    // oscillates, without the scope the two halves merge.
     const txs = writesFor('BankTransaction');
     expect(txs.map((w) => w.filter)).toEqual([
       { AccountId: 1001, Id: 10 },
@@ -253,6 +257,19 @@ describe('run() end to end', () => {
       { AccountId: 1002, Id: 9 },
     ]);
     expect(txs.every((w) => w.rawSet.AccountId === w.filter.AccountId)).toBe(true);
+  });
+
+  it('sweeps bank transactions only for accounts whose fetch succeeded', () => {
+    // Account 1003's fetch throws. Sweeping it anyway would read the failure as
+    // "KashFlow deleted this account's whole history".
+    const accounts = new Set(
+      sweeps.filter((u) => u.model === 'BankTransaction').map((u) => u.filter.AccountId),
+    );
+    expect(accounts).toEqual(new Set([1001, 1002]));
+    expect(sweeps.filter((u) => u.model === 'BankTransaction')).toContainEqual({
+      model: 'BankTransaction',
+      filter: expect.objectContaining({ AccountId: 1001, Id: { $nin: [9, 10], $ne: null }, deletedAt: null }),
+    });
   });
 
   it('keys reconciliations on the account-scoped ReconKey', () => {

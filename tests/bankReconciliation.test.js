@@ -209,53 +209,10 @@ describe('buildUpsertUpdate() applies syncConfig.transform', () => {
 });
 
 describe('soft-delete sweep for bank transactions', () => {
-  /**
-   * The sweep marks transactions KashFlow no longer returns. Getting the
-   * guards wrong would mark an entire account's history deleted, so these
-   * pin the conditions rather than the mechanics.
-   */
-  const sweepFilter = (accountId, seen) => ({
-    AccountId: accountId, Id: { $nin: seen }, deletedAt: null,
-  });
-
-  it('targets only unseen, not-already-deleted lines on that one account', () => {
-    const f = sweepFilter(611594, [1, 2, 3]);
-    expect(f.AccountId).toBe(611594);
-    expect(f.Id.$nin).toEqual([1, 2, 3]);
-    // Already-deleted rows are excluded so the modifiedCount reports real
-    // transitions rather than re-stamping the same rows every run.
-    expect(f.deletedAt).toBeNull();
-  });
-
-  it('is skipped entirely when the fetch returned nothing', () => {
-    // run.js does `if (!txs?.length) continue;` before the sweep. An empty or
-    // partial response must never be read as "KashFlow deleted everything".
-    const txs = [];
-    const wouldSweep = Boolean(txs?.length);
-    expect(wouldSweep).toBe(false);
-  });
-
-  it('sits inside the fetch try block, so a failed fetch cannot trigger it', async () => {
-    // This is the dangerous case: if the sweep ran after a failed fetch it
-    // would mark an entire account's history deleted. Asserted against the
-    // source, because the sweep is inline in run() and the ordering is the
-    // whole safety property.
-    const fs = await import('node:fs');
-    const src = fs.readFileSync(new URL('../src/sync/run.js', import.meta.url), 'utf8');
-
-    const fetchAt = src.indexOf('kf.bankTransactions.listAll');
-    const guardAt = src.indexOf('if (!txs?.length) continue;');
-    const sweepAt = src.indexOf('Soft-deleted bank transactions no longer in KashFlow');
-    const catchAt = src.indexOf('Failed to fetch bank transactions for account');
-
-    expect(fetchAt).toBeGreaterThan(-1);
-    expect(guardAt).toBeGreaterThan(fetchAt);
-    // The empty-response guard must precede the sweep...
-    expect(sweepAt).toBeGreaterThan(guardAt);
-    // ...and the sweep must sit before the catch, i.e. inside the try.
-    expect(sweepAt).toBeLessThan(catchAt);
-  });
-
+  // The sweep's own filters and grace window are exercised against an
+  // in-memory model in syncHelpers.test.js (sweepMissingBankTransactions), and
+  // "a failed account fetch never sweeps that account" end to end in
+  // runPipeline.test.js.
   it('un-deletes a transaction KashFlow returns again', () => {
     // buildUpsertUpdate always writes deletedAt: null, so reappearance
     // self-heals without special handling.
@@ -334,9 +291,8 @@ describe('bank transactions are keyed per account, not per KashFlow Id', () => {
   });
 
   it('keeps missingSince out of payloads and audit diffs', () => {
-    // The sweep's grace timer is sync-owned and never returned by KashFlow.
-    // deepDiff walks the union of stored and incoming keys, so if it were not
-    // skipped it would report 'removed' on every row, every run.
+    // The sweep's grace timer is sync-owned and never returned by KashFlow, so
+    // it must never reach the write or the _rawSet the audit diffs against.
     expect(SYNC_INTERNAL_FIELDS.has('missingSince')).toBe(true);
     const pipeline = buildUpsertUpdate({
       keyField: 'Id', keyValue: 1, payload: { Id: 1, missingSince: 'nonsense' },
@@ -344,21 +300,5 @@ describe('bank transactions are keyed per account, not per KashFlow Id', () => {
     });
     expect(pipeline[0].$set).not.toHaveProperty('missingSince');
     expect(pipeline._rawSet).not.toHaveProperty('missingSince');
-  });
-
-  it('stamps rows with the feed account and scopes the upsert to it', async () => {
-    // KashFlow's own AccountId is the same in both feeds — it names the account
-    // the transaction was entered against, and for 105 rows here it is not even
-    // one of the accounts KashFlow lists. Only the feed says which ledger a
-    // line belongs to, so both the stamp and the filter scope must come from
-    // the loop variable. These two travel together: stamping without scoping
-    // still merges the halves, scoping without stamping leaves the hash
-    // oscillating.
-    const fs = await import('node:fs');
-    const src = fs.readFileSync(new URL('../src/sync/run.js', import.meta.url), 'utf8');
-    expect(src).toMatch(/t\.AccountId = accountId/);
-    expect(src).toMatch(/scope: \{ AccountId: accountId \}/);
-    // And the filter must actually apply the scope.
-    expect(src).toMatch(/filter: \{ \.\.\.\(scope \|\| \{\}\), \[keyField\]: keyValue \}/);
   });
 });

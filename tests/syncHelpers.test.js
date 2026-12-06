@@ -374,10 +374,11 @@ describe('buildUpsertUpdate() volatileFields', () => {
 });
 
 // ── audit diffing of volatile fields ──
-// The second half of the volatileFields mechanism. deepDiff walks the union of
-// the stored document's keys and the incoming _rawSet, so a volatile field
-// simply left out of _rawSet reports as 'removed' on every run — the audit noise
-// this feature exists to remove, in a new form. _rawVolatile is what stops it.
+// The second half of the volatileFields mechanism. A volatile field is left out
+// of _rawSet, and at the top level deepDiff walks only the incoming (_rawSet)
+// keys, so a stored value with no incoming counterpart is never compared and
+// never reported 'removed'. That omission, not the _rawVolatile skip in
+// writeAuditEntries, is what keeps a volatile-only difference out of the audit.
 
 describe('createBulkUpserter() audit diffing', () => {
   const auditRun = async (update, existing) => {
@@ -401,11 +402,16 @@ describe('createBulkUpserter() audit diffing', () => {
     return inserted;
   };
 
-  it('records no change when only a volatile field differs', async () => {
+  it('records no change when only a volatile field differs, because it is absent from _rawSet', async () => {
     const update = buildUpsertUpdate({
       keyField: 'Id', keyValue: 1, payload: { Name: 'X', Balance: 999 }, syncedAt: new Date(),
       model: { syncConfig: { keyField: 'Id', volatileFields: ['Balance'] } },
     });
+    expect(update._rawVolatile).toEqual(['Balance']);
+    // Drop the skip list so only the _rawSet omission is under test. With it in
+    // place the two guards overlap at the top level and this test could not
+    // fail if either one alone were removed.
+    delete update._rawVolatile;
     const entries = await auditRun(update, { Id: 1, Name: 'X', Balance: 100, deletedAt: null, DeletedAt: null });
     expect(entries).toHaveLength(0);
   });
