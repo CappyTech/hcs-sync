@@ -380,9 +380,10 @@ describe('src/kashflow/sessionService.js', () => {
       const err500 = new Error('Server error');
       err500.response = { status: 500 };
 
-      await expect(
-        sessionService.withKfAuth(async () => { throw err500; })
-      ).rejects.toThrow('Server error');
+      const fn = vi.fn(async () => { throw err500; });
+      await expect(sessionService.withKfAuth(fn)).rejects.toThrow('Server error');
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(fn).toHaveBeenCalledWith('token-1');
     });
   });
 
@@ -459,27 +460,32 @@ describe('src/kashflow/sessionService.js', () => {
   // ── TTL-based expiry ──────────────────────────────────────────────────
 
   describe('TTL-based expiry', () => {
-    it('re-authenticates when token TTL has expired', async () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reuses a token until 30s before its TTL, then re-authenticates', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
       process.env.KASHFLOW_EXTERNAL_TOKEN = 'ext-token';
 
-      // First call: token with very short TTL
       axios.get.mockResolvedValueOnce({
-        data: { SessionToken: 'token-1', ExpiresInSeconds: 1 }, // 1s TTL
+        data: { SessionToken: 'token-1', ExpiresInSeconds: 3600 },
       });
-
-      const token1 = await sessionService.ensureSessionToken();
-      expect(token1).toBe('token-1');
-
-      // Wait beyond TTL + 30s early-expiry buffer — need to fake time
-      // Instead, clear to force re-auth
-      sessionService.clearCachedToken();
-
       axios.get.mockResolvedValueOnce({
         data: { SessionToken: 'token-2', ExpiresInSeconds: 3600 },
       });
 
-      const token2 = await sessionService.ensureSessionToken();
-      expect(token2).toBe('token-2');
+      expect(await sessionService.ensureSessionToken()).toBe('token-1');
+
+      // Exactly at the 30s safety margin (TTL - 30s elapsed): still valid.
+      vi.advanceTimersByTime(3600_000 - 30_000);
+      expect(await sessionService.ensureSessionToken()).toBe('token-1');
+      expect(axios.get).toHaveBeenCalledTimes(1);
+
+      // One millisecond past it: treated as expired and fetched again.
+      vi.advanceTimersByTime(1);
+      expect(await sessionService.ensureSessionToken()).toBe('token-2');
       expect(axios.get).toHaveBeenCalledTimes(2);
     });
   });

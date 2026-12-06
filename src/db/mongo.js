@@ -9,7 +9,7 @@ import config from '../config.js';
 import logger from '../util/logger.js';
 import { indexPlan } from '../sync/entities.js';
 
-function isMongoAuthError(err) {
+export function isMongoAuthError(err) {
   const message = String(err?.message || '');
   return (
     message.includes('requires authentication') ||

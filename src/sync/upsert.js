@@ -126,10 +126,13 @@ function buildUpsertUpdate({ keyField, keyValue, payload, runId, model, protecte
   // pipeline._rawSet is a JS-only property (not serialised to BSON) that
   // the audit engine reads for deepDiff comparisons.
   //
-  // pipeline._rawVolatile names the fields the audit must ignore. deepDiff walks
-  // the UNION of the stored document's keys and _rawSet's, so simply leaving a
-  // volatile field out of _rawSet would report it 'removed' on every single run
-  // — noisier than the churn this exists to stop.
+  // pipeline._rawVolatile names the volatile fields, which writeAuditEntries
+  // adds to deepDiff's skipFields. At the top level that skip is redundant:
+  // deepDiff walks only the incoming (_rawSet) keys there, and volatile fields
+  // are already left out of _rawSet, so a stored value with no incoming
+  // counterpart is never compared. skipFields also applies to keys nested
+  // inside other fields, so its only observable effect is to hide a change to
+  // a same-named key inside a non-volatile object field.
   const pipeline = [{ $set: pipelineSet }, { $unset: 'data' }];
   pipeline._rawSet = { DeletedAt: null, ...flattened, [keyField]: keyValue, deletedAt: null };
   if (volatileSet.size) pipeline._rawVolatile = [...volatileSet];
@@ -326,7 +329,10 @@ async function writeAuditEntries(audit, opsToWrite, docMap, upsertedEntries) {
       }
 
       // Volatile fields are not written unless real content changed, so
-      // diffing them would report a change the write never made.
+      // diffing them would report a change the write never made. They are
+      // already absent from _rawSet, which is what keeps them out of the diff
+      // (deepDiff walks only incoming keys at the top level); the extra
+      // skipFields entry only affects same-named keys nested deeper.
       const volatileFields = Array.isArray(update) ? update._rawVolatile : null;
       const changes = volatileFields?.length
         ? deepDiff(existing, setFields, {
