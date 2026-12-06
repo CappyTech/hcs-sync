@@ -157,4 +157,28 @@ describe('src/config.js', () => {
     const { default: config } = await import('../src/config.js');
     expect(config.mongoHost).toBe('db.example.com');
   });
+
+  it('treats a blank grace window as unset, never as 0 (which would soft-delete on first absence)', async () => {
+    process.env.BANK_SWEEP_GRACE_MS = '';
+    process.env.INVOICE_SWEEP_GRACE_MS = '   ';
+    process.env.FRESHNESS_GAP_THRESHOLD = '';
+    const { default: config } = await import('../src/config.js');
+    expect(config.bankSweepGraceMs).toBe(2 * 60 * 60 * 1000);
+    expect(config.invoiceSweepGraceMs).toBe(24 * 60 * 60 * 1000);
+    expect(config.freshnessGapThreshold).toBe(5);
+  });
+
+  it('falls back to the default when a grace window is not a number', async () => {
+    process.env.SUPPLIER_SWEEP_GRACE_MS = 'two hours';
+    const { default: config } = await import('../src/config.js');
+    expect(config.supplierSweepGraceMs).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it('still honours an explicit 0', async () => {
+    process.env.PROJECT_SWEEP_GRACE_MS = '0';
+    process.env.STALE_DETAIL_TOLERANCE_MS = '0';
+    const { default: config } = await import('../src/config.js');
+    expect(config.projectSweepGraceMs).toBe(0);
+    expect(config.staleDetailToleranceMs).toBe(0);
+  });
 });
