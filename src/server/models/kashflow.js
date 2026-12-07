@@ -24,6 +24,9 @@ import schemas from '@cappytech/hcs-schemas';
  *                     presence makes the entity pullable on demand (and it gets
  *                     a non-unique index)
  *   protectedFields   never overwritten by a sync
+ *   appOwned          { marker, fields }: fields the platform takes over once
+ *                     it sets them. While a stored document has `marker`, a
+ *                     sync keeps those fields; until then KashFlow fills them
  *   volatileFields    kept out of the content hash (see buildUpsertUpdate)
  *   transform         normalises a payload before upsert
  */
@@ -93,7 +96,13 @@ SupplierSchema.statics.syncConfig = {
   keyField: 'Id',
   dedup: true,
   lookupField: 'Code',
-  protectedFields: ['Subcontractor', 'IsSubcontractor', 'CISRate', 'CISNumber'],
+  // CISDetailsSet* are hcs-app's marker that someone set the CIS deduction
+  // rate and references by hand (Edit CIS Details). KashFlow never sends them;
+  // protecting them is belt and braces.
+  protectedFields: ['Subcontractor', 'IsSubcontractor', 'CISRate', 'CISNumber', 'CISDetailsSetAt', 'CISDetailsSetBy'],
+  // hcs-app owns the CIS rate and references once a user sets them there;
+  // KashFlow's values fill them until then.
+  appOwned: { marker: 'CISDetailsSetAt', fields: ['WithholdingTaxRate', 'WithholdingTaxReferences'] },
 };
 
 export const Supplier =

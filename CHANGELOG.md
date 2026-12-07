@@ -2,6 +2,13 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.22.0] - 2026-12-07
+
+### Changed
+- **hcs-app now owns a supplier's CIS rate and references once someone sets them there.** hcs-app's Edit CIS Details writes `WithholdingTaxRate` and `WithholdingTaxReferences` and stamps `CISDetailsSetAt`. While that marker is set, a sync (full, incremental or a single pull) keeps those two fields as they are, and the audit log no longer reports a different KashFlow value as a change. While it is empty, KashFlow's values fill them exactly as before, so a supplier nobody has edited is unchanged. Before this, the next sync could overwrite an hcs-app edit.
+- New `syncConfig.appOwned` (`{ marker, fields }`) for "the platform takes these over once it sets them". `CISDetailsSetAt` and `CISDetailsSetBy` are also in the supplier's `protectedFields`, so a sync never writes them.
+- `@cappytech/hcs-schemas` 3.3.0 adds the marker fields.
+
 ## [0.21.4] - 2026-12-06
 
 ### Fixed
