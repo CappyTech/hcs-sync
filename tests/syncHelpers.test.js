@@ -1035,3 +1035,86 @@ describe('carryForwardFailedCounts()', () => {
     expect(curr).toEqual({ bankAccounts: 0 });
   });
 });
+
+// ── app-owned CIS details (supplier.syncConfig.appOwned) ──
+// hcs-app's Edit CIS Details sets WithholdingTaxRate + WithholdingTaxReferences
+// and stamps CISDetailsSetAt. From then on a sync keeps those two fields; until
+// then KashFlow's values fill them, exactly as before.
+
+describe('app-owned supplier CIS details', () => {
+  const supplierModel = { syncConfig: Supplier.syncConfig };
+  const build = (payload) => buildUpsertUpdate({
+    keyField: 'Id', keyValue: 7, payload, syncedAt: new Date(), model: supplierModel,
+  });
+  // Evaluates the $cond the pipeline writes, against a stored document.
+  const resolve = (expr, stored) => {
+    const marker = expr.$cond.if.$ne[0].$ifNull[0].slice(1);
+    const set = stored?.[marker] != null;
+    return set ? stored[expr.$cond.then.slice(1)] : expr.$cond.else.$literal;
+  };
+
+  it('declares the CIS rate and references as app-owned behind CISDetailsSetAt', () => {
+    expect(Supplier.syncConfig.appOwned).toEqual({
+      marker: 'CISDetailsSetAt', fields: ['WithholdingTaxRate', 'WithholdingTaxReferences'],
+    });
+    expect(SUPPLIER_PROTECTED_FIELDS).toEqual(expect.arrayContaining(['CISDetailsSetAt', 'CISDetailsSetBy']));
+  });
+
+  it('keeps an hcs-app edit when the supplier carries the marker', () => {
+    const $set = build({ Name: 'S', WithholdingTaxRate: 30, WithholdingTaxReferences: [{ Name: 'UTR', Value: '1' }] })[0].$set;
+    const stored = { CISDetailsSetAt: new Date(), WithholdingTaxRate: 20, WithholdingTaxReferences: [{ Name: 'UTR', Value: '2' }] };
+    expect(resolve($set.WithholdingTaxRate, stored)).toBe(20);
+    expect(resolve($set.WithholdingTaxReferences, stored)).toEqual([{ Name: 'UTR', Value: '2' }]);
+    expect($set.Name).toEqual({ $literal: 'S' });
+  });
+
+  it('fills from KashFlow when hcs-app has not set them (and on insert)', () => {
+    const $set = build({ WithholdingTaxRate: 30, WithholdingTaxReferences: [] })[0].$set;
+    expect(resolve($set.WithholdingTaxRate, { WithholdingTaxRate: 20 })).toBe(30);
+    expect(resolve($set.WithholdingTaxRate, { CISDetailsSetAt: null, WithholdingTaxRate: 20 })).toBe(30);
+    expect(resolve($set.WithholdingTaxRate, null)).toBe(30);
+    expect(resolve($set.WithholdingTaxReferences, null)).toEqual([]);
+  });
+
+  it('never writes the marker itself', () => {
+    const $set = build({ CISDetailsSetAt: '2020-01-01', CISDetailsSetBy: 'x', Name: 'S' })[0].$set;
+    expect($set).not.toHaveProperty('CISDetailsSetAt');
+    expect($set).not.toHaveProperty('CISDetailsSetBy');
+  });
+
+  it('leaves other models untouched', () => {
+    const result = buildUpsertUpdate({ keyField: 'Id', keyValue: 1, payload: { WithholdingTaxRate: 30 }, syncedAt: new Date() });
+    expect(result[0].$set.WithholdingTaxRate).toEqual({ $literal: 30 });
+    expect(result._rawAppOwned).toBeUndefined();
+  });
+
+  describe('audit', () => {
+    const auditRun = async (update, existing) => {
+      const inserted = [];
+      const collection = {
+        find: () => ({ lean: async () => [existing] }),
+        collection: { bulkWrite: vi.fn().mockResolvedValue({ upsertedCount: 0, modifiedCount: 1, matchedCount: 1 }) },
+      };
+      const upserter = createBulkUpserter(collection, {
+        batchSize: 1,
+        audit: { collectionName: 'suppliers', runId: 'run-1', auditCollection: { insertMany: async (d) => { inserted.push(...d); } } },
+      });
+      await upserter.push({ updateOne: { filter: { Id: 7 }, update, upsert: true } });
+      await upserter.flush();
+      return inserted;
+    };
+    const base = { Id: 7, Name: 'S', deletedAt: null, DeletedAt: null };
+
+    it('records no change for a kept hcs-app value', async () => {
+      const entries = await auditRun(build({ Name: 'S', WithholdingTaxRate: 30 }),
+        { ...base, CISDetailsSetAt: new Date(), WithholdingTaxRate: 20 });
+      expect(entries).toHaveLength(0);
+    });
+
+    it('records the KashFlow change when hcs-app has not set it', async () => {
+      const entries = await auditRun(build({ Name: 'S', WithholdingTaxRate: 30 }), { ...base, WithholdingTaxRate: 20 });
+      expect(entries).toHaveLength(1);
+      expect(entries[0].changes.map((c) => c.path)).toEqual(['WithholdingTaxRate']);
+    });
+  });
+});

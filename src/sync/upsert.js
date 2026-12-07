@@ -14,7 +14,7 @@ function computePayloadHash(data) {
   return crypto.createHash('sha256').update(stableStringify(data)).digest('hex').slice(0, 16);
 }
 
-function buildUpsertUpdate({ keyField, keyValue, payload, runId, model, protectedFields }) {
+function buildUpsertUpdate({ keyField, keyValue, payload, runId, model, protectedFields, appOwned }) {
   const source = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
   const syncConfig = model?.syncConfig || {};
 
@@ -41,6 +41,11 @@ function buildUpsertUpdate({ keyField, keyValue, payload, runId, model, protecte
 
   const protectedSet = new Set(protectedFields || syncConfig.protectedFields || []);
   const volatileSet = new Set(syncConfig.volatileFields || []);
+  // appOwned: { marker, fields } — fields the platform takes over once it sets
+  // them. While the stored document has `marker`, a sync keeps those fields
+  // as they are; while it doesn't, the KashFlow value fills them as usual.
+  const owned = appOwned || syncConfig.appOwned || null;
+  const ownedSet = new Set(owned?.marker ? owned.fields || [] : []);
   const flattened = {};
   const volatile = {};
   for (const [k, v] of Object.entries(source)) {
@@ -100,6 +105,13 @@ function buildUpsertUpdate({ keyField, keyValue, payload, runId, model, protecte
   const pipelineSet = {
     DeletedAt: { $literal: null },
     ...Object.fromEntries(Object.entries(flattened).map(([k, v]) => [k, { $literal: v }])),
+    ...Object.fromEntries(Object.entries(flattened).filter(([k]) => ownedSet.has(k)).map(([k, v]) => [k, {
+      $cond: {
+        if:   { $ne: [{ $ifNull: [`$${owned.marker}`, null] }, null] },
+        then: `$${k}`,
+        else: { $literal: v },
+      },
+    }])),
     ...Object.fromEntries(Object.entries(volatile).map(([k, v]) => [k, {
       $cond: {
         if:   hashChanged,
@@ -136,6 +148,7 @@ function buildUpsertUpdate({ keyField, keyValue, payload, runId, model, protecte
   const pipeline = [{ $set: pipelineSet }, { $unset: 'data' }];
   pipeline._rawSet = { DeletedAt: null, ...flattened, [keyField]: keyValue, deletedAt: null };
   if (volatileSet.size) pipeline._rawVolatile = [...volatileSet];
+  if (ownedSet.size) pipeline._rawAppOwned = { marker: owned.marker, fields: [...ownedSet] };
   return pipeline;
 }
 
@@ -334,11 +347,17 @@ async function writeAuditEntries(audit, opsToWrite, docMap, upsertedEntries) {
       // (deepDiff walks only incoming keys at the top level); the extra
       // skipFields entry only affects same-named keys nested deeper.
       const volatileFields = Array.isArray(update) ? update._rawVolatile : null;
+      // App-owned fields the platform has taken over are kept by the write,
+      // so a different KashFlow value is not a change either.
+      const appOwned = Array.isArray(update) ? update._rawAppOwned : null;
+      const diffSet = appOwned && existing?.[appOwned.marker] != null
+        ? Object.fromEntries(Object.entries(setFields).filter(([k]) => !appOwned.fields.includes(k)))
+        : setFields;
       const changes = volatileFields?.length
-        ? deepDiff(existing, setFields, {
+        ? deepDiff(existing, diffSet, {
           skipFields: new Set([...SYNC_INTERNAL_FIELDS, ...volatileFields]),
         })
-        : deepDiff(existing, setFields);
+        : deepDiff(existing, diffSet);
       if (!changes.length) continue;
 
       auditEntries.push({
