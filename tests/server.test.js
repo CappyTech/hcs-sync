@@ -912,9 +912,9 @@ describe('Express server routes', () => {
         expect(res.body).toEqual({ ok: false, notConfigured: true, message: 'Staffology is not configured' });
       });
 
-      it('answers 503 when the Staffology settings could not be read', async () => {
+      it('answers 500, not 503, when the Staffology settings could not be read (503 means the key is not set up)', async () => {
         const res = await run(async () => ({ started: false, reason: 'settings-unavailable', promise: Promise.resolve(null) }));
-        expect(res.statusCode).toBe(503);
+        expect(res.statusCode).toBe(500);
         expect(res.body).toEqual({ ok: false, message: 'The Staffology settings could not be read' });
       });
 

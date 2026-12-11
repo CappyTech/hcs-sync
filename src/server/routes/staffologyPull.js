@@ -25,7 +25,7 @@ export function makeStaffologyPullHandler({ trigger = triggerStaffologySync, log
       if (!out.started) {
         if (out.reason === 'already-running') return res.status(409).json({ ok: false, busy: true, message: 'A Staffology sync is already running' });
         if (out.reason === 'not-configured') return res.status(409).json({ ok: false, notConfigured: true, message: 'Staffology is not configured' });
-        return res.status(503).json({ ok: false, message: 'The Staffology settings could not be read' });
+        return res.status(500).json({ ok: false, message: 'The Staffology settings could not be read' });
       }
       log({ time: Date.now(), level: 'info', message: 'API Staffology pull started', meta: { via: 'api' } });
       const result = await out.promise;
