@@ -81,25 +81,32 @@ describe('pullRecentBankLines', () => {
   const NOW = new Date('2026-12-11T12:00:00Z');
   const row = (Id, day = '2026-12-01') => ({ Id, AccountId: 9, Date: `${day}T00:00:00`, PaidOut: 10, Comment: 'made up' });
 
-  /** A KashFlow client whose feeds are given per account id (rows, or an Error to throw). */
+  /**
+   * A KashFlow client whose feeds are given per account id: the pages it
+   * returns in order (a flat list of rows is one page), or an Error to throw.
+   */
   function stubKashflow(feeds, accounts = Object.keys(feeds).map((id) => ({ Id: Number(id) }))) {
-    const listAll = vi.fn(async (accountId) => {
+    const listPage = vi.fn(async (accountId, params) => {
       const feed = feeds[accountId];
       if (feed instanceof Error) throw feed;
-      return structuredClone(feed || []);
+      const pages = Array.isArray(feed?.[0]) ? feed : [feed || []];
+      return structuredClone(pages[(params.page || 1) - 1] || []);
     });
     const list = vi.fn(async () => accounts);
-    createClient.mockResolvedValue({ bankAccounts: { list }, bankTransactions: { listAll } });
-    return { listAll, list };
+    createClient.mockResolvedValue({ bankAccounts: { list }, bankTransactions: { list: listPage } });
+    return { listPage, list };
   }
+  /** A full page (200 rows) of made-up lines, all on one day, ids from `firstId`. */
+  const fullPage = (firstId, day) => Array.from({ length: 200 }, (_, i) => row(firstId + i, day));
 
   it('asks one account for the last 60 days and reports what was written', async () => {
     const ops = stubWrites({ upserted: 1 });
     const kf = stubKashflow({ 5: [row(1), row(2)] });
     const out = await pullRecentBankLines({ accountId: 5, now: NOW });
     expect(DEFAULT_PULL_DAYS).toBe(60);
-    expect(kf.listAll).toHaveBeenCalledTimes(1);
-    expect(kf.listAll).toHaveBeenCalledWith(5, { perpage: 200, startdate: '2026-10-12' });
+    expect(kf.listPage).toHaveBeenCalledTimes(1);
+    // Newest first; the start date is still sent in case KashFlow ever honours it
+    expect(kf.listPage).toHaveBeenCalledWith(5, { perpage: 200, page: 1, sortcolumn: 1, order: 'desc', startdate: '2026-10-12' });
     expect(kf.list).not.toHaveBeenCalled();
     expect(out).toMatchObject({ ok: true, from: '2026-10-12', accounts: [{ accountId: 5, fetched: 2, created: 1, updated: 1 }] });
     expect(out.pulledAt).toBe(NOW.toISOString());
@@ -121,7 +128,7 @@ describe('pullRecentBankLines', () => {
     expect((await pullRecentBankLines({ accountId: 5, days: 500, now: NOW })).from).toBe('2026-08-13');
     expect((await pullRecentBankLines({ accountId: 5, days: 'x', now: NOW })).from).toBe('2026-10-12');
     expect((await pullRecentBankLines({ accountId: 5, days: 0, now: NOW })).from).toBe('2026-10-12');
-    expect(kf.listAll.mock.calls.map((c) => c[1].startdate)).toEqual(['2026-08-13', '2026-10-12', '2026-10-12']);
+    expect(kf.listPage.mock.calls.map((c) => c[1].startdate)).toEqual(['2026-08-13', '2026-10-12', '2026-10-12']);
   });
 
   it('reports an account that fails and still pulls the others', async () => {
@@ -147,12 +154,56 @@ describe('pullRecentBankLines', () => {
     expect(ops.map((o) => o.updateOne.filter.Id)).toEqual([1, 2, 3]);
   });
 
-  it('writes nothing for an account when KashFlow ignored the date filter', async () => {
+  it('pages newest first and stops at the first page with nothing recent on it', async () => {
     const ops = stubWrites();
-    stubKashflow({ 5: [row(1), row(2, '2026-01-05'), row(3, '2025-06-01'), row(4, '2026-09-01')] });
+    const kf = stubKashflow({ 5: [
+      fullPage(1000, '2026-12-01'),
+      [...fullPage(2000, '2026-11-01').slice(0, 150), ...fullPage(3000, '2026-09-01').slice(0, 50)],
+      fullPage(4000, '2026-08-01'),
+      fullPage(5000, '2026-07-01'),
+    ] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(kf.listPage.mock.calls.map((c) => c[1].page)).toEqual([1, 2, 3]);
+    expect(out.accounts[0]).toMatchObject({ accountId: 5, fetched: 350 });
+    expect(out.accounts[0].error).toBeUndefined();
+    expect(ops.length).toBe(350);
+    expect(ops.some((o) => o.updateOne.filter.Id >= 3000)).toBe(false);
+  });
+
+  it('stops at a short page without asking for another', async () => {
+    stubWrites();
+    const kf = stubKashflow({ 5: [fullPage(1000, '2026-12-01'), [row(1), row(2)]] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(kf.listPage).toHaveBeenCalledTimes(2);
+    expect(out.accounts[0].fetched).toBe(202);
+  });
+
+  it('stops when KashFlow sends the same page again', async () => {
+    stubWrites();
+    const page = fullPage(1000, '2026-12-01');
+    const kf = stubKashflow({ 5: [page, page, page] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(kf.listPage).toHaveBeenCalledTimes(2);
+    expect(out.accounts[0].fetched).toBe(200);
+  });
+
+  it('gives up after 15 pages of recent lines, keeping what it has', async () => {
+    const ops = stubWrites();
+    const kf = stubKashflow({ 5: Array.from({ length: 20 }, (_, i) => fullPage(10000 * (i + 1), '2026-12-01')) });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(kf.listPage).toHaveBeenCalledTimes(15);
+    expect(out.accounts[0].fetched).toBe(3000);
+    expect(ops.length).toBe(3000);
+  });
+
+  it('reports an account whose oldest lines come first when recent ones are already stored', async () => {
+    // Sorting ignored: page one is wholly old, so nothing recent is seen
+    const ops = stubWrites();
+    stubKashflow({ 5: [fullPage(1, '2017-05-02'), fullPage(300, '2026-12-01')] });
+    BankTransaction.countDocuments.mockResolvedValue(3);
     const out = await pullRecentBankLines({ accountId: 5, now: NOW });
     expect(out.ok).toBe(false);
-    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow ignored the date filter' });
+    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow did not return its newest lines first' });
     expect(ops).toEqual([]);
   });
 
@@ -181,7 +232,7 @@ describe('pullRecentBankLines', () => {
     BankTransaction.countDocuments.mockResolvedValue(3);
     const out = await pullRecentBankLines({ accountId: 5, now: NOW });
     expect(out.ok).toBe(false);
-    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow returned no lines for dates it has lines for' });
+    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow did not return its newest lines first' });
     const [filter] = BankTransaction.countDocuments.mock.calls[0];
     expect(filter).toMatchObject({ AccountId: 5, deletedAt: null });
     expect(filter.Date.$gte).toBeInstanceOf(Date);
@@ -198,7 +249,7 @@ describe('pullRecentBankLines', () => {
     stubWrites();
     let release;
     const listAll = vi.fn(() => new Promise((resolve) => { release = () => resolve([]); }));
-    createClient.mockResolvedValue({ bankAccounts: { list: vi.fn() }, bankTransactions: { listAll } });
+    createClient.mockResolvedValue({ bankAccounts: { list: vi.fn() }, bankTransactions: { list: listAll } });
     await waitForBankPull(); // nothing in flight: returns at once
     const pull = pullRecentBankLines({ accountId: 5, now: NOW });
     await vi.waitFor(() => expect(listAll).toHaveBeenCalled());
