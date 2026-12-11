@@ -29,7 +29,7 @@ Each company's deployment runs it alongside its own hcs-app. It is deliberately 
 | Runtime | Node.js 24+ **ESM** |
 | Web framework | Express 4 |
 | Views | EJS + Tailwind CSS 3 (built locally to `src/server/public/styles.css`) |
-| Database | MongoDB via a single Mongoose 8 connection (writes to the shared **REST namespace**) |
+| Database | MongoDB via a single Mongoose 9 connection (writes to the shared **REST namespace**) |
 | Accounting API | KashFlow REST v2 via Axios (`src/kashflow/`) |
 | Scheduling | `node-cron` + `cron-parser` + `cronstrue` (human-readable schedules) |
 | Auth & security | SSO JWT cookie issued by hcs-app (`jsonwebtoken`), shared-secret machine API key, Cloudflare Turnstile, Helmet/CSP with per-request nonce, double-submit CSRF (`csrf`), `express-rate-limit` |

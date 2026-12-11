@@ -262,7 +262,7 @@ function sweepMissingBankTransactions({ model, accountId, seen, now, graceMs = 0
 
 function extractUpsertedEntries(out) {
   if (!out) return [];
-  // Mongoose 8 / mongodb driver 6: upsertedIds is a plain object keyed by op index
+  // mongodb driver 6 and 7 (Mongoose 8 and 9): upsertedIds is a plain object keyed by op index
   // e.g. { "0": ObjectId(...), "5": ObjectId(...) }
   if (out.upsertedIds && typeof out.upsertedIds === 'object' && !Array.isArray(out.upsertedIds)) {
     return Object.entries(out.upsertedIds).map(([idx, _id]) => ({ index: Number(idx), _id }));

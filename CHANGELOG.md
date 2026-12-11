@@ -11,6 +11,13 @@ All notable changes to hcs-sync will be documented here. Format follows [Keep a 
 
 ### Changed
 - The scheduled run and the pull write bank lines through one shared function (`src/sync/bankLines.js`).
+## [0.22.1] - 2026-12-11
+
+### Security
+- **Mongoose 8 → 9, which brings the MongoDB driver from 6 to 7.** Clears the critical advisories on the driver (SRV validation, reply exposure after a timeout, OIDC environment confusion) that no Mongoose 8 release fixes. `npm audit --omit=dev` is clean again.
+
+### Changed
+- No code change was needed: hcs-sync uses no schema hooks and writes through the native `bulkWrite`. Checked against a real MongoDB 8 on the new driver: upsert, unchanged re-run, change, audit entries, the bank sweep, index creation, run history and settings.
 
 ## [0.22.0] - 2026-12-07
 
