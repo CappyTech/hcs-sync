@@ -139,7 +139,7 @@ export function ssoGuard(req, res, next) {
   if (p === '/static' || p.startsWith('/static/')) return next();
   if (p === '/login' || p === '/logout') return next();
   // Machine-to-machine API endpoints authenticate via X-Sync-Api-Key, not the SSO cookie.
-  if (p === '/api/pull') return next();
+  if (p === '/api/pull' || p === '/api/bank/pull') return next();
 
   const user = verifySsoCookie(req);
   if (!user) {

@@ -14,6 +14,7 @@ import settingsRoutes from './routes/settings.js';
 import authRoutes from './routes/auth.js';
 import historyRoutes from './routes/history.js';
 import debugRoutes from './routes/debug.js';
+import bankPullRoutes from './routes/bankPull.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -117,6 +118,7 @@ export function createApp() {
   app.use(authRoutes);
   app.use(historyRoutes);
   app.use(debugRoutes);
+  app.use(bankPullRoutes);
 
   // Final error handler (logs uncaught route errors)
   app.use((err, req, res, next) => {

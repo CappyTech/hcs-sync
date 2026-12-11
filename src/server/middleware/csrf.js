@@ -35,7 +35,7 @@ export function csrfProtect(req, res, next) {
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next();
 
   // Machine-to-machine API endpoints are protected by X-Sync-Api-Key instead of CSRF.
-  if (req.path === '/api/pull') return next();
+  if (req.path === '/api/pull' || req.path === '/api/bank/pull') return next();
 
   const secret = req.cookies?.[csrfCookieName];
   const headerToken = req.headers['x-csrf-token'] || req.headers['x-xsrf-token'] || req.headers['csrf-token'] || req.headers['xsrf-token'];

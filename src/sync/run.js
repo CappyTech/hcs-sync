@@ -8,6 +8,7 @@ import { ensureKashflowIndexes } from '../db/mongo.js';
 import { Customer, Supplier, Invoice, Quote, Purchase, Project, Nominal, VATRate, BankAccount, BankTransaction, BankReconciliation } from '../server/models/kashflow.js';
 import { buildUpsertUpdate, applyDetailSyncedAt, createBulkUpserter, sweepMissing, sweepMissingBankTransactions } from './upsert.js';
 import { describeEntity, LIST_ONLY_MODELS } from './entities.js';
+import { upsertBankLines, waitForBankPull } from './bankLines.js';
 import { checkFreshness } from './freshness.js';
 
 function createPool(limit, label, handler, onProgress) {
@@ -373,7 +374,10 @@ async function upsertListPhase(ctx, lists) {
  *   did not look", and without it the run reports a clean success.
  */
 async function syncBankTransactions(ctx, kf, bankAccounts) {
+  const BANK_LINES = describeEntity(BankTransaction);
   const result = { fetched: 0, softDeleted: 0, failures: [] };
+  // A pull is refused during a run, but a run can start during a pull.
+  await waitForBankPull();
   ctx.setStage('banktransactions:fetch');
   const now = new Date();
   for (const account of bankAccounts) {
@@ -384,25 +388,10 @@ async function syncBankTransactions(ctx, kf, bankAccounts) {
       if (!txs?.length) continue;
       result.fetched += txs.length;
 
-      // Stamp the row with the account whose feed returned it, and key on
-      // that plus Id.
-      //
-      // KashFlow's own `AccountId` cannot carry this. An internal transfer
-      // is returned by BOTH accounts' feeds — each rendered from that
-      // account's point of view (PaidIn/PaidOut swapped, Balance being that
-      // account's running balance, Type naming the *other* account) — but
-      // with the SAME `AccountId` in both payloads. It names the account the
-      // transaction was entered against, which for 105 rows here is not even
-      // one of the accounts KashFlow lists. So it does not identify the
-      // ledger line, and keying on Id alone made the two feeds overwrite
-      // each other every run: 422 documents churning hourly, with the larger
-      // account's half never surviving because it is synced first.
-      //
-      // The feed is the only authority on which account a line belongs to.
-      for (const t of txs) {
-        if (t && typeof t === 'object' && !Array.isArray(t)) t.AccountId = accountId;
-      }
-      await upsertSimpleList(ctx, { model: BankTransaction, rows: txs, scope: { AccountId: accountId } });
+      // Stamped with the account whose feed returned it and keyed on that
+      // plus Id (see stampBankLines), by the same function a pull uses.
+      const up = await upsertBankLines({ rows: txs, accountId, runId: ctx.runId, audit: ctx.auditOpts(BANK_LINES.collectionName) });
+      recordUpserterResult(ctx, BANK_LINES.summaryKey, up);
 
       // Soft-delete anything KashFlow no longer returns for this account.
       // Reached only after a successful, non-empty fetch — see

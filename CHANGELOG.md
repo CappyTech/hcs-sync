@@ -2,6 +2,15 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.23.0] - 2026-12-11
+
+### Added
+- **Pull recent bank lines on demand: `POST /api/bank/pull`.** Key-authenticated with `X-Sync-Api-Key`, like `/api/pull`, for hcs-app's "Pull live from KashFlow" button. Body `{ accountId?, days? }`: one bank account or all of them, lines dated in the last 60 days by default (120 at most). Lines are stored exactly as the scheduled run stores them.
+- A pull only adds and updates. It never hides a line: lines removed in KashFlow are still dealt with by the scheduled run alone, after its grace period.
+- Refused with 409 while a sync run or another bank pull is in progress; a run that starts during a pull waits for it before its bank stage. One account failing is reported and the others are still pulled. If KashFlow returns mostly older lines than asked for, or nothing at all for dates it already has lines for, nothing is written for that account and it is reported.
+
+### Changed
+- The scheduled run and the pull write bank lines through one shared function (`src/sync/bankLines.js`).
 ## [0.22.1] - 2026-12-11
 
 ### Security
