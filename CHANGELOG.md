@@ -2,6 +2,12 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.23.1] - 2026-12-11
+
+### Fixed
+- **A bank pull wrote nothing: KashFlow ignores the start date on the bank transaction listing and sends the whole account.** The first live pull was refused on every account by the "ignored the date filter" guard, after fetching everything. A pull now asks for the lines newest first, a page of 200 at a time, and stops at the first page with nothing dated in the window (15 pages at most per account).
+- If nothing recent comes back for an account that already has recent lines stored, the order was not honoured either: the account is reported ("KashFlow did not return its newest lines first") and nothing is written for it.
+
 ## [0.23.0] - 2026-12-11
 
 ### Added

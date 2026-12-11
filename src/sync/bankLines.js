@@ -81,9 +81,12 @@ export async function upsertBankLines({ rows, accountId, runId = null, audit = n
  * older lines, so nothing is hidden here: lines removed in KashFlow are still
  * dealt with by the scheduled run alone, after its grace period.
  *
- * KashFlow is asked for lines from a start date. If most of what comes back
- * is older than that, the filter was not honoured: the account is reported
- * and nothing is written for it, so a whole account is never taken as recent.
+ * KashFlow does not honour a start date on this listing (it sends the whole
+ * account), so the lines are asked for newest first, a page at a time, and
+ * the paging stops at the first page with nothing recent on it. If nothing
+ * recent comes back for an account that already has recent lines stored, the
+ * order was not honoured either: the account is reported and nothing is
+ * written for it.
  *
  * @param {object} [p]
  * @param {number|null} [p.accountId]  one account; null for every account
@@ -117,6 +120,33 @@ export async function waitForBankPull() {
   }
 }
 
+/** Rows asked for per page, and the most pages one account is paged through. */
+const PULL_PAGE_SIZE = 200;
+const MAX_PULL_PAGES = 15;
+
+/**
+ * One account's lines dated on or after `from`, read newest first a page at a
+ * time. Stops at the first page with nothing recent on it, a short page, a
+ * page KashFlow has already sent, or MAX_PULL_PAGES. A row with no readable
+ * date is kept: it cannot be shown to be old.
+ */
+async function listRecent(kf, accountId, from) {
+  const recent = [];
+  let previous = null;
+  for (let page = 1; page <= MAX_PULL_PAGES; page += 1) {
+    // sortcolumn 1 is Date. The start date is still sent in case it is ever honoured.
+    const rows = (await kf.bankTransactions.list(accountId, { perpage: PULL_PAGE_SIZE, page, sortcolumn: 1, order: 'desc', startdate: from })) || [];
+    const signature = JSON.stringify(rows.map((r) => r?.Id));
+    if (rows.length && signature === previous) break; // paging ignored
+    previous = signature;
+    const fresh = rows.filter((r) => { const day = dayOf(r?.Date); return !day || day >= from; });
+    recent.push(...fresh);
+    if (!fresh.length || rows.length < PULL_PAGE_SIZE) return recent;
+    if (page === MAX_PULL_PAGES) logger.warn({ accountId, from, pages: page }, 'Bank pull: still finding recent lines at the page limit; stopping there');
+  }
+  return recent;
+}
+
 /** What createdByRunId says on a line a pull created, in place of a run's id. */
 const PULL_RUN_ID = 'bank-pull';
 
@@ -136,21 +166,15 @@ async function pullRecent({ accountId = null, days = DEFAULT_PULL_DAYS, now = ne
   const accounts = [];
   for (const id of accountIds) {
     try {
-      const rows = (await kf.bankTransactions.listAll(id, { perpage: 200, startdate: from })) || [];
-      // A row with no readable date is kept: it cannot be shown to be old.
-      const recent = rows.filter((r) => { const day = dayOf(r?.Date); return !day || day >= from; });
-      if (rows.length - recent.length > rows.length / 2) {
-        logger.warn({ accountId: id, returned: rows.length, recent: recent.length, from }, 'Bank pull: KashFlow ignored the date filter; nothing written');
-        accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: 'KashFlow ignored the date filter' });
-        continue;
-      }
-      if (!rows.length) {
-        // Nothing at all came back. If lines for these dates are already
-        // stored, the start date was misread rather than the account being quiet.
+      const recent = await listRecent(kf, id, from);
+      if (!recent.length) {
+        // Nothing recent was seen. If lines for these dates are already
+        // stored, KashFlow did not send its newest lines first (the sort was
+        // not honoured) rather than the account being quiet.
         const stored = await BankTransaction.countDocuments({ AccountId: id, deletedAt: null, Date: { $gte: new Date(`${from}T00:00:00Z`) } });
         if (stored > 0) {
-          logger.warn({ accountId: id, from }, 'Bank pull: KashFlow returned nothing for dates it has lines for');
-          accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: 'KashFlow returned no lines for dates it has lines for' });
+          logger.warn({ accountId: id, from }, 'Bank pull: KashFlow did not return its newest lines first; nothing written');
+          accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: 'KashFlow did not return its newest lines first' });
           continue;
         }
       }
