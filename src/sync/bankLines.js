@@ -3,8 +3,24 @@
  * and the on-demand pull of recent lines behind hcs-app's "Pull live" button
  * (POST /api/bank/pull), so a line written either way is stored identically.
  */
+import logger from '../util/logger.js';
+import createClient from '../kashflow/client.js';
+import { connectMongoose, isMongooseEnabled } from '../db/mongoose.js';
 import { BankTransaction } from '../server/models/kashflow.js';
 import { buildUpsertUpdate, createBulkUpserter } from './upsert.js';
+
+/** How far back a pull looks unless told otherwise, and the most it will. */
+export const DEFAULT_PULL_DAYS = 60;
+export const MAX_PULL_DAYS = 120;
+
+const DAY_MS = 86400000;
+const londonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** A moment as its London calendar day, yyyy-MM-dd; null when it is not a date. */
+function dayOf(value) {
+  if (value == null || value === '') return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : londonDay.format(d);
+}
 
 /**
  * Stamp each row with the account whose feed returned it. Rows are keyed on
@@ -55,4 +71,58 @@ export async function upsertBankLines({ rows, accountId, runId = null, audit = n
   }
   await up.flush();
   return up;
+}
+
+/**
+ * Fetch the bank lines dated in the last `days` days from KashFlow, for one
+ * account or all of them, and upsert them as the scheduled run does.
+ *
+ * It only ever adds and updates. A date-limited fetch says nothing about
+ * older lines, so nothing is hidden here: lines removed in KashFlow are still
+ * dealt with by the scheduled run alone, after its grace period.
+ *
+ * KashFlow is asked for lines from a start date. If most of what comes back
+ * is older than that, the filter was not honoured: the account is reported
+ * and nothing is written for it, so a whole account is never taken as recent.
+ *
+ * @param {object} [p]
+ * @param {number|null} [p.accountId]  one account; null for every account
+ * @param {number} [p.days]            1 to MAX_PULL_DAYS, default DEFAULT_PULL_DAYS
+ * @param {Date} [p.now]
+ * @returns {Promise<{ ok: boolean, from: string, pulledAt: string,
+ *   accounts: Array<{ accountId: number, fetched: number, created: number, updated: number, error?: string }> }>}
+ */
+export async function pullRecentBankLines({ accountId = null, days = DEFAULT_PULL_DAYS, now = new Date() } = {}) {
+  if (!isMongooseEnabled()) throw new Error('MongoDB is not configured');
+  await connectMongoose();
+
+  const wanted = Number(days);
+  const span = Number.isFinite(wanted) && wanted >= 1 ? Math.min(Math.floor(wanted), MAX_PULL_DAYS) : DEFAULT_PULL_DAYS;
+  const from = dayOf(new Date(now.getTime() - span * DAY_MS));
+
+  const kf = await createClient();
+  const accountIds = accountId != null
+    ? [accountId]
+    : ((await kf.bankAccounts.list()) || []).map((a) => a?.Id ?? a?.id ?? null).filter((id) => id != null);
+
+  const accounts = [];
+  for (const id of accountIds) {
+    try {
+      const rows = (await kf.bankTransactions.listAll(id, { perpage: 200, startdate: from })) || [];
+      // A row with no readable date is kept: it cannot be shown to be old.
+      const recent = rows.filter((r) => { const day = dayOf(r?.Date); return !day || day >= from; });
+      if (rows.length - recent.length > rows.length / 2) {
+        logger.warn({ accountId: id, returned: rows.length, recent: recent.length, from }, 'Bank pull: KashFlow ignored the date filter; nothing written');
+        accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: 'KashFlow ignored the date filter' });
+        continue;
+      }
+      const stats = recent.length ? (await upsertBankLines({ rows: recent, accountId: id })).getStats() : {};
+      accounts.push({ accountId: id, fetched: recent.length, created: Number(stats.upserted) || 0, updated: Number(stats.modified) || 0 });
+    } catch (err) {
+      logger.warn({ accountId: id, err: err.message }, 'Bank pull: failed for account');
+      accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: err.message });
+    }
+  }
+
+  return { ok: accounts.some((a) => !a.error), from, pulledAt: now.toISOString(), accounts };
 }

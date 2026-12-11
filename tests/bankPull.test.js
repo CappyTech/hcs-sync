@@ -23,7 +23,7 @@ import createClient from '../src/kashflow/client.js';
 import { isMongooseEnabled } from '../src/db/mongoose.js';
 import { BankTransaction } from '../src/server/models/kashflow.js';
 import { buildUpsertUpdate } from '../src/sync/upsert.js';
-import { stampBankLines, upsertBankLines } from '../src/sync/bankLines.js';
+import { stampBankLines, upsertBankLines, pullRecentBankLines, DEFAULT_PULL_DAYS, MAX_PULL_DAYS } from '../src/sync/bankLines.js';
 
 /** Capture bulk writes; report `upserted` new documents and the rest as modified. */
 function stubWrites({ upserted = 0 } = {}) {
@@ -75,3 +75,93 @@ describe('upsertBankLines', () => {
   });
 });
 
+
+describe('pullRecentBankLines', () => {
+  const NOW = new Date('2026-12-11T12:00:00Z');
+  const row = (Id, day = '2026-12-01') => ({ Id, AccountId: 9, Date: `${day}T00:00:00`, PaidOut: 10, Comment: 'made up' });
+
+  /** A KashFlow client whose feeds are given per account id (rows, or an Error to throw). */
+  function stubKashflow(feeds, accounts = Object.keys(feeds).map((id) => ({ Id: Number(id) }))) {
+    const listAll = vi.fn(async (accountId) => {
+      const feed = feeds[accountId];
+      if (feed instanceof Error) throw feed;
+      return structuredClone(feed || []);
+    });
+    const list = vi.fn(async () => accounts);
+    createClient.mockResolvedValue({ bankAccounts: { list }, bankTransactions: { listAll } });
+    return { listAll, list };
+  }
+
+  it('asks one account for the last 60 days and reports what was written', async () => {
+    const ops = stubWrites({ upserted: 1 });
+    const kf = stubKashflow({ 5: [row(1), row(2)] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(DEFAULT_PULL_DAYS).toBe(60);
+    expect(kf.listAll).toHaveBeenCalledTimes(1);
+    expect(kf.listAll).toHaveBeenCalledWith(5, { perpage: 200, startdate: '2026-10-12' });
+    expect(kf.list).not.toHaveBeenCalled();
+    expect(out).toMatchObject({ ok: true, from: '2026-10-12', accounts: [{ accountId: 5, fetched: 2, created: 1, updated: 1 }] });
+    expect(out.pulledAt).toBe(NOW.toISOString());
+    expect(ops.map((o) => o.updateOne.filter)).toEqual([{ AccountId: 5, Id: 1 }, { AccountId: 5, Id: 2 }]);
+  });
+
+  it('pulls every account when none is named', async () => {
+    stubWrites();
+    const kf = stubKashflow({ 5: [row(1)], 6: [row(2)] });
+    const out = await pullRecentBankLines({ now: NOW });
+    expect(kf.list).toHaveBeenCalledTimes(1);
+    expect(out.accounts.map((a) => [a.accountId, a.fetched])).toEqual([[5, 1], [6, 1]]);
+  });
+
+  it('caps how far back it will go, and falls back to 60 days for a bad value', async () => {
+    stubWrites();
+    const kf = stubKashflow({ 5: [] });
+    expect(MAX_PULL_DAYS).toBe(120);
+    expect((await pullRecentBankLines({ accountId: 5, days: 500, now: NOW })).from).toBe('2026-08-13');
+    expect((await pullRecentBankLines({ accountId: 5, days: 'x', now: NOW })).from).toBe('2026-10-12');
+    expect((await pullRecentBankLines({ accountId: 5, days: 0, now: NOW })).from).toBe('2026-10-12');
+    expect(kf.listAll.mock.calls.map((c) => c[1].startdate)).toEqual(['2026-08-13', '2026-10-12', '2026-10-12']);
+  });
+
+  it('reports an account that fails and still pulls the others', async () => {
+    const ops = stubWrites();
+    stubKashflow({ 5: new Error('KashFlow said no'), 6: [row(2)] });
+    const out = await pullRecentBankLines({ now: NOW });
+    expect(out.ok).toBe(true);
+    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow said no' });
+    expect(ops.map((o) => o.updateOne.filter)).toEqual([{ AccountId: 6, Id: 2 }]);
+  });
+
+  it('is not ok when every account fails', async () => {
+    stubWrites();
+    stubKashflow({ 5: new Error('down') });
+    expect((await pullRecentBankLines({ now: NOW })).ok).toBe(false);
+  });
+
+  it('never writes a row older than the cut-off', async () => {
+    const ops = stubWrites();
+    stubKashflow({ 5: [row(1), row(2), row(3), row(4, '2026-09-01')] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(out.accounts[0]).toMatchObject({ fetched: 3 });
+    expect(ops.map((o) => o.updateOne.filter.Id)).toEqual([1, 2, 3]);
+  });
+
+  it('writes nothing for an account when KashFlow ignored the date filter', async () => {
+    const ops = stubWrites();
+    stubKashflow({ 5: [row(1), row(2, '2026-01-05'), row(3, '2025-06-01'), row(4, '2026-09-01')] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(out.ok).toBe(false);
+    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow ignored the date filter' });
+    expect(ops).toEqual([]);
+  });
+
+  it('never sweeps: a date-limited fetch says nothing about older lines', () => {
+    const src = fs.readFileSync(new URL('../src/sync/bankLines.js', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/sweepMissing|missingSince|deletedAt\s*:/);
+  });
+
+  it('refuses when MongoDB is not configured', async () => {
+    isMongooseEnabled.mockReturnValue(false);
+    await expect(pullRecentBankLines({ accountId: 5, now: NOW })).rejects.toThrow('MongoDB is not configured');
+  });
+});
