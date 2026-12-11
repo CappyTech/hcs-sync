@@ -1,6 +1,6 @@
 {
   "name": "hcs-sync",
-  "version": "0.22.0",
+  "version": "0.22.1",
   "requiredSchemasVersion": "3.0.0",
   "description": "Backend-only KashFlow admin sync in Node.js",
   "type": "module",
@@ -46,7 +46,7 @@
     "express-rate-limit": "^8.5.2",
     "helmet": "^7.2.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.18.0",
+    "mongoose": "^9.13.4",
     "node-cron": "^4.2.1",
     "pino": "^9.8.0",
     "pino-pretty": "^13.1.1"
