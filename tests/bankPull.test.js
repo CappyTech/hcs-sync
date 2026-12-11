@@ -23,7 +23,7 @@ import createClient from '../src/kashflow/client.js';
 import { isMongooseEnabled } from '../src/db/mongoose.js';
 import { BankTransaction } from '../src/server/models/kashflow.js';
 import { buildUpsertUpdate } from '../src/sync/upsert.js';
-import { stampBankLines, upsertBankLines, pullRecentBankLines, DEFAULT_PULL_DAYS, MAX_PULL_DAYS } from '../src/sync/bankLines.js';
+import { stampBankLines, upsertBankLines, pullRecentBankLines, waitForBankPull, DEFAULT_PULL_DAYS, MAX_PULL_DAYS } from '../src/sync/bankLines.js';
 
 /** Capture bulk writes; report `upserted` new documents and the rest as modified. */
 function stubWrites({ upserted = 0 } = {}) {
@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   isMongooseEnabled.mockReturnValue(true);
   createClient.mockReset();
+  vi.spyOn(BankTransaction, 'countDocuments').mockResolvedValue(0);
 });
 
 describe('stampBankLines', () => {
@@ -157,11 +158,64 @@ describe('pullRecentBankLines', () => {
 
   it('never sweeps: a date-limited fetch says nothing about older lines', () => {
     const src = fs.readFileSync(new URL('../src/sync/bankLines.js', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/sweepMissing|missingSince|deletedAt\s*:/);
+    expect(src).not.toMatch(/sweepMissing|missingSince:|updateMany|deleteMany|\$set/);
   });
 
   it('refuses when MongoDB is not configured', async () => {
     isMongooseEnabled.mockReturnValue(false);
     await expect(pullRecentBankLines({ accountId: 5, now: NOW })).rejects.toThrow('MongoDB is not configured');
+  });
+
+  // Review findings, fixed before merge
+
+  it('marks the lines it creates as its own, so the next run does not count them as changed', async () => {
+    const ops = stubWrites({ upserted: 1 });
+    stubKashflow({ 5: [row(1)] });
+    await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(ops[0].updateOne.update[0].$set.createdByRunId).toEqual({ $ifNull: ['$createdByRunId', { $literal: 'bank-pull' }] });
+  });
+
+  it('reports an account that returns nothing when lines for those dates are already stored', async () => {
+    stubWrites();
+    stubKashflow({ 5: [] });
+    BankTransaction.countDocuments.mockResolvedValue(3);
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(out.ok).toBe(false);
+    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0, error: 'KashFlow returned no lines for dates it has lines for' });
+    const [filter] = BankTransaction.countDocuments.mock.calls[0];
+    expect(filter).toMatchObject({ AccountId: 5, deletedAt: null });
+    expect(filter.Date.$gte).toBeInstanceOf(Date);
+  });
+
+  it('accepts an account that returns nothing when nothing recent is stored for it', async () => {
+    stubWrites();
+    stubKashflow({ 5: [] });
+    const out = await pullRecentBankLines({ accountId: 5, now: NOW });
+    expect(out.accounts[0]).toEqual({ accountId: 5, fetched: 0, created: 0, updated: 0 });
+  });
+
+  it('lets a scheduled run wait until a pull in flight has finished', async () => {
+    stubWrites();
+    let release;
+    const listAll = vi.fn(() => new Promise((resolve) => { release = () => resolve([]); }));
+    createClient.mockResolvedValue({ bankAccounts: { list: vi.fn() }, bankTransactions: { listAll } });
+    await waitForBankPull(); // nothing in flight: returns at once
+    const pull = pullRecentBankLines({ accountId: 5, now: NOW });
+    await vi.waitFor(() => expect(listAll).toHaveBeenCalled());
+    let waited = false;
+    const waiting = waitForBankPull().then(() => { waited = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(waited).toBe(false);
+    release();
+    await pull;
+    await waiting;
+    expect(waited).toBe(true);
+  });
+
+  it('is waited for by the scheduled run before it lists bank lines', () => {
+    const src = fs.readFileSync(new URL('../src/sync/run.js', import.meta.url), 'utf8');
+    const stage = src.slice(src.indexOf('async function syncBankTransactions'));
+    expect(stage.indexOf('await waitForBankPull()')).toBeGreaterThan(-1);
+    expect(stage.indexOf('await waitForBankPull()')).toBeLessThan(stage.indexOf('bankTransactions.listAll'));
   });
 });

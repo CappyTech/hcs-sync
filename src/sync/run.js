@@ -8,7 +8,7 @@ import { ensureKashflowIndexes } from '../db/mongo.js';
 import { Customer, Supplier, Invoice, Quote, Purchase, Project, Nominal, VATRate, BankAccount, BankTransaction, BankReconciliation } from '../server/models/kashflow.js';
 import { buildUpsertUpdate, applyDetailSyncedAt, createBulkUpserter, sweepMissing, sweepMissingBankTransactions } from './upsert.js';
 import { describeEntity, LIST_ONLY_MODELS } from './entities.js';
-import { upsertBankLines } from './bankLines.js';
+import { upsertBankLines, waitForBankPull } from './bankLines.js';
 import { checkFreshness } from './freshness.js';
 
 function createPool(limit, label, handler, onProgress) {
@@ -376,6 +376,8 @@ async function upsertListPhase(ctx, lists) {
 async function syncBankTransactions(ctx, kf, bankAccounts) {
   const BANK_LINES = describeEntity(BankTransaction);
   const result = { fetched: 0, softDeleted: 0, failures: [] };
+  // A pull is refused during a run, but a run can start during a pull.
+  await waitForBankPull();
   ctx.setStage('banktransactions:fetch');
   const now = new Date();
   for (const account of bankAccounts) {

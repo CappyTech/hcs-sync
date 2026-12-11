@@ -53,7 +53,7 @@ export function stampBankLines(rows, accountId) {
  * @param {object} p
  * @param {object[]} p.rows       transactions as KashFlow returned them for this account
  * @param {number} p.accountId    the account whose feed returned them
- * @param {string|null} [p.runId] the sync run writing them; null for a pull
+ * @param {string|null} [p.runId] the sync run writing them; a pull passes its own marker
  * @param {object|null} [p.audit] createBulkUpserter audit options
  * @returns {Promise<object>} the flushed upserter (getStats, getUpsertedFilters)
  */
@@ -92,7 +92,35 @@ export async function upsertBankLines({ rows, accountId, runId = null, audit = n
  * @returns {Promise<{ ok: boolean, from: string, pulledAt: string,
  *   accounts: Array<{ accountId: number, fetched: number, created: number, updated: number, error?: string }> }>}
  */
-export async function pullRecentBankLines({ accountId = null, days = DEFAULT_PULL_DAYS, now = new Date() } = {}) {
+export async function pullRecentBankLines(options = {}) {
+  const pull = pullRecent(options);
+  inFlight = pull;
+  try {
+    return await pull;
+  } finally {
+    if (inFlight === pull) inFlight = null;
+  }
+}
+
+/** The pull in flight, if any. */
+let inFlight = null;
+
+/**
+ * Resolves once no pull is in flight. The scheduled run waits on this before
+ * its bank stage: a pull is refused while a run is in progress, but a run can
+ * start during a pull, and its sweep must not judge lines the pull is still
+ * writing as missing.
+ */
+export async function waitForBankPull() {
+  while (inFlight) {
+    try { await inFlight; } catch { /* the pull reports its own failure */ }
+  }
+}
+
+/** What createdByRunId says on a line a pull created, in place of a run's id. */
+const PULL_RUN_ID = 'bank-pull';
+
+async function pullRecent({ accountId = null, days = DEFAULT_PULL_DAYS, now = new Date() } = {}) {
   if (!isMongooseEnabled()) throw new Error('MongoDB is not configured');
   await connectMongoose();
 
@@ -116,7 +144,17 @@ export async function pullRecentBankLines({ accountId = null, days = DEFAULT_PUL
         accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: 'KashFlow ignored the date filter' });
         continue;
       }
-      const stats = recent.length ? (await upsertBankLines({ rows: recent, accountId: id })).getStats() : {};
+      if (!rows.length) {
+        // Nothing at all came back. If lines for these dates are already
+        // stored, the start date was misread rather than the account being quiet.
+        const stored = await BankTransaction.countDocuments({ AccountId: id, deletedAt: null, Date: { $gte: new Date(`${from}T00:00:00Z`) } });
+        if (stored > 0) {
+          logger.warn({ accountId: id, from }, 'Bank pull: KashFlow returned nothing for dates it has lines for');
+          accounts.push({ accountId: id, fetched: 0, created: 0, updated: 0, error: 'KashFlow returned no lines for dates it has lines for' });
+          continue;
+        }
+      }
+      const stats = recent.length ? (await upsertBankLines({ rows: recent, accountId: id, runId: PULL_RUN_ID })).getStats() : {};
       accounts.push({ accountId: id, fetched: recent.length, created: Number(stats.upserted) || 0, updated: Number(stats.modified) || 0 });
     } catch (err) {
       logger.warn({ accountId: id, err: err.message }, 'Bank pull: failed for account');
