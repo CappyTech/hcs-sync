@@ -2,6 +2,12 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.24.0] - 2026-12-11
+
+### Added
+- `POST /api/staffology/pull`: runs the Staffology sync now and waits for it, so hcs-app can show a fresh open pay run. Guarded by the sync API key, like `/api/bank/pull`. It is the same read-only sync that follows every KashFlow run; nothing new is fetched. Refused (409) while a Staffology sync is already running or when Staffology is not configured. The answer carries counts and error messages only.
+- Each Staffology employee's default pay multiplier (`PayAmountMultiplier`, the hours or days put in a new pay run) is now copied, so hcs-app can say what a run will hold before it is opened. Needs `@cappytech/hcs-schemas` 3.4.0.
+
 ## [0.23.1] - 2026-12-11
 
 ### Fixed
