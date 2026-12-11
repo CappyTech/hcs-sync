@@ -38,6 +38,15 @@ vi.mock('../src/util/discord.js', () => ({
   isDiscordEnabled: vi.fn(() => false),
 }));
 
+vi.mock('../src/sync/bankLines.js', () => ({
+  pullRecentBankLines: vi.fn().mockResolvedValue({
+    ok: true,
+    from: '2026-10-12',
+    pulledAt: new Date().toISOString(),
+    accounts: [{ accountId: 5, fetched: 2, created: 1, updated: 0 }],
+  }),
+}));
+
 vi.mock('../src/sync/pull.js', () => ({
   pullSingleEntity: vi.fn().mockResolvedValue({
     ok: true,
@@ -748,6 +757,99 @@ describe('Express server routes', () => {
         .send({ entityType: 'invoice' });
 
       expect(res.status).toBe(400);
+    });
+  });
+
+  // ── POST /api/bank/pull (hcs-app's "Pull live") ────────────────────────
+
+  describe('POST /api/bank/pull', () => {
+    it('rejects requests without an API key (401) and pulls nothing', async () => {
+      const { pullRecentBankLines } = await import('../src/sync/bankLines.js');
+      pullRecentBankLines.mockClear();
+      const res = await supertest(app).post('/api/bank/pull').send({});
+      expect(res.status).toBe(401);
+      expect(pullRecentBankLines).not.toHaveBeenCalled();
+    });
+
+    it('pulls with a valid API key, no cookie or CSRF needed', async () => {
+      const { pullRecentBankLines } = await import('../src/sync/bankLines.js');
+      pullRecentBankLines.mockClear();
+      const res = await supertest(app)
+        .post('/api/bank/pull')
+        .set('X-Sync-Api-Key', 'test-sync-api-key')
+        .send({ accountId: 5 });
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toBe(true);
+      expect(res.body.accounts[0].accountId).toBe(5);
+      expect(pullRecentBankLines).toHaveBeenCalledWith({ accountId: 5, days: undefined });
+    });
+
+    it('returns 400 for an account id that is not a number', async () => {
+      const { pullRecentBankLines } = await import('../src/sync/bankLines.js');
+      pullRecentBankLines.mockClear();
+      const res = await supertest(app)
+        .post('/api/bank/pull')
+        .set('X-Sync-Api-Key', 'test-sync-api-key')
+        .send({ accountId: 'abc' });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('accountId must be a number');
+      expect(pullRecentBankLines).not.toHaveBeenCalled();
+    });
+
+    // The handler on its own, so a sync in progress and overlapping pulls can be staged.
+    describe('handler', () => {
+      const fakeRes = () => {
+        const res = { statusCode: 200, body: null };
+        res.status = (c) => { res.statusCode = c; return res; };
+        res.json = (b) => { res.body = b; return res; };
+        return res;
+      };
+      const load = async () => (await import('../src/server/routes/bankPull.js')).makeBankPullHandler;
+
+      it('refuses while a sync run is in progress (409) and pulls nothing', async () => {
+        const pull = vi.fn();
+        const handler = (await load())({ isSyncRunning: () => true, pull, log: () => {} });
+        const res = fakeRes();
+        await handler({ body: {} }, res);
+        expect(res.statusCode).toBe(409);
+        expect(res.body).toEqual({ ok: false, busy: true, message: 'A sync run is in progress' });
+        expect(pull).not.toHaveBeenCalled();
+      });
+
+      it('refuses a second pull while one is in progress, then allows the next', async () => {
+        let finish;
+        const pull = vi.fn(() => new Promise((resolve) => { finish = () => resolve({ ok: true, accounts: [] }); }));
+        const handler = (await load())({ isSyncRunning: () => false, pull, log: () => {} });
+        const first = fakeRes();
+        const running = handler({ body: {} }, first);
+        const second = fakeRes();
+        await handler({ body: {} }, second);
+        expect(second.statusCode).toBe(409);
+        expect(second.body).toEqual({ ok: false, busy: true, message: 'A bank pull is already in progress' });
+        finish();
+        await running;
+        expect(first.statusCode).toBe(200);
+        pull.mockResolvedValueOnce({ ok: true, accounts: [] });
+        const third = fakeRes();
+        await handler({ body: {} }, third);
+        expect(third.statusCode).toBe(200);
+        expect(pull).toHaveBeenCalledTimes(2);
+      });
+
+      it('answers 500 with the reason when the pull throws, and is free again afterwards', async () => {
+        const pull = vi.fn().mockRejectedValueOnce(new Error('MongoDB is not configured')).mockResolvedValueOnce({ ok: true, accounts: [] });
+        const logged = [];
+        const handler = (await load())({ isSyncRunning: () => false, pull, log: (e) => logged.push(e) });
+        const res = fakeRes();
+        await handler({ body: { days: 30 } }, res);
+        expect(res.statusCode).toBe(500);
+        expect(res.body).toEqual({ ok: false, message: 'MongoDB is not configured' });
+        expect(pull).toHaveBeenCalledWith({ accountId: null, days: 30 });
+        expect(logged.some((e) => e.level === 'error')).toBe(true);
+        const next = fakeRes();
+        await handler({ body: {} }, next);
+        expect(next.statusCode).toBe(200);
+      });
     });
   });
 
