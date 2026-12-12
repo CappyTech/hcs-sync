@@ -47,6 +47,12 @@ describe('staffology normalise', () => {
     expect(JSON.stringify(doc)).not.toContain('1990');
   });
 
+  it('copies the default pay multiplier (the hours or days put in a new pay run)', () => {
+    const base = { id: 'emp-2', employmentDetails: { payrollCode: 'P2' } };
+    expect(normaliseEmployee({ ...base, payOptions: { basis: 'Hourly', payAmountMultiplier: 40 } }, { employerId: 'er-1' }).PayAmountMultiplier).toBe(40);
+    expect(normaliseEmployee({ ...base, payOptions: { basis: 'Hourly' } }, { employerId: 'er-1' }).PayAmountMultiplier).toBeNull();
+  });
+
   it('normalises a pay run entry, filling gaps from the run', () => {
     const doc = normalisePayRunEntry({
       id: 'ent-1', employee: { id: 'emp-1', name: 'A B' },

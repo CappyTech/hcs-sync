@@ -47,6 +47,16 @@ vi.mock('../src/sync/bankLines.js', () => ({
   }),
 }));
 
+// The Staffology sync itself is mocked: the pull endpoint only starts it and waits.
+vi.mock('../src/staffology/controller.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  triggerStaffologySync: vi.fn(async () => ({
+    started: true,
+    reason: null,
+    promise: Promise.resolve({ employees: { listed: 3, upserted: 3 }, payRuns: { listed: 2, fetched: 1, skippedClosed: 1 }, entries: { upserted: 3 }, errors: [] }),
+  })),
+}));
+
 vi.mock('../src/sync/pull.js', () => ({
   pullSingleEntity: vi.fn().mockResolvedValue({
     ok: true,
@@ -849,6 +859,95 @@ describe('Express server routes', () => {
         const next = fakeRes();
         await handler({ body: {} }, next);
         expect(next.statusCode).toBe(200);
+      });
+    });
+  });
+
+  // ── POST /api/staffology/pull (hcs-app's "Pull from Staffology") ───────
+
+  describe('POST /api/staffology/pull', () => {
+    it('rejects requests without an API key (401) and starts nothing', async () => {
+      const { triggerStaffologySync } = await import('../src/staffology/controller.js');
+      triggerStaffologySync.mockClear();
+      const res = await supertest(app).post('/api/staffology/pull').send({});
+      expect(res.status).toBe(401);
+      expect(triggerStaffologySync).not.toHaveBeenCalled();
+    });
+
+    it('runs the Staffology sync with a valid API key, no cookie or CSRF needed, and answers with its counts', async () => {
+      const { triggerStaffologySync } = await import('../src/staffology/controller.js');
+      triggerStaffologySync.mockClear();
+      const res = await supertest(app).post('/api/staffology/pull').set('X-Sync-Api-Key', 'test-sync-api-key').send({});
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toBe(true);
+      expect(res.body.payRuns).toEqual({ listed: 2, fetched: 1, skippedClosed: 1 });
+      expect(res.body.errors).toEqual([]);
+      expect(typeof res.body.pulledAt).toBe('string');
+      expect(triggerStaffologySync).toHaveBeenCalledWith({ requestedBy: 'hcs-app' });
+    });
+
+    describe('handler', () => {
+      const fakeRes = () => {
+        const res = { statusCode: 200, body: null };
+        res.status = (c) => { res.statusCode = c; return res; };
+        res.json = (b) => { res.body = b; return res; };
+        return res;
+      };
+      const load = async () => (await import('../src/server/routes/staffologyPull.js')).makeStaffologyPullHandler;
+      const run = async (trigger) => {
+        const res = fakeRes();
+        await (await load())({ trigger, log: () => {} })({ body: {} }, res);
+        return res;
+      };
+
+      it('answers 409 busy while a Staffology sync is already running', async () => {
+        const res = await run(async () => ({ started: false, reason: 'already-running' }));
+        expect(res.statusCode).toBe(409);
+        expect(res.body).toEqual({ ok: false, busy: true, message: 'A Staffology sync is already running' });
+      });
+
+      it('answers 409 when Staffology is not configured', async () => {
+        const res = await run(async () => ({ started: false, reason: 'not-configured' }));
+        expect(res.statusCode).toBe(409);
+        expect(res.body).toEqual({ ok: false, notConfigured: true, message: 'Staffology is not configured' });
+      });
+
+      it('answers 500, not 503, when the Staffology settings could not be read (503 means the key is not set up)', async () => {
+        const res = await run(async () => ({ started: false, reason: 'settings-unavailable', promise: Promise.resolve(null) }));
+        expect(res.statusCode).toBe(500);
+        expect(res.body).toEqual({ ok: false, message: 'The Staffology settings could not be read' });
+      });
+
+      it('answers 500 when the sync itself fails', async () => {
+        const res = await run(async () => ({ started: true, promise: Promise.resolve(null) }));
+        expect(res.statusCode).toBe(500);
+        expect(res.body).toEqual({ ok: false, message: 'Staffology sync failed' });
+      });
+
+      it('answers 500 with the reason when starting the sync throws', async () => {
+        const res = await run(async () => { throw new Error('MongoDB is not configured'); });
+        expect(res.statusCode).toBe(500);
+        expect(res.body).toEqual({ ok: false, message: 'MongoDB is not configured' });
+      });
+
+      it('waits for the sync to finish before answering', async () => {
+        let finish;
+        const promise = new Promise((resolve) => { finish = () => resolve({ employees: {}, payRuns: {}, entries: {}, errors: [] }); });
+        const res = fakeRes();
+        const pending = (await load())({ trigger: async () => ({ started: true, promise }), log: () => {} })({ body: {} }, res);
+        await new Promise((r) => setTimeout(r, 10));
+        expect(res.body).toBeNull();
+        finish();
+        await pending;
+        expect(res.statusCode).toBe(200);
+        expect(res.body.ok).toBe(true);
+      });
+
+      it('reports steps that failed as messages only, with ok false', async () => {
+        const res = await run(async () => ({ started: true, promise: Promise.resolve({ employees: {}, payRuns: {}, entries: {}, errors: [{ step: 'payruns', message: 'Request failed with status code 500', detail: { name: 'x' } }] }) }));
+        expect(res.statusCode).toBe(200);
+        expect(res.body.ok).toBe(false);
+        expect(res.body.errors).toEqual(['Request failed with status code 500']);
       });
     });
   });

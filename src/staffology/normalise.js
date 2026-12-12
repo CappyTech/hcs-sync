@@ -76,6 +76,8 @@ export function normaliseEmployee(emp, { employerId, listItem, now = new Date() 
     BaseHourlyRate: num(po.baseHourlyRate),
     BaseDailyRate: num(po.baseDailyRate),
     PayAmount: num(po.payAmount),
+    // The default hours or days Staffology puts in a new pay run for this person.
+    PayAmountMultiplier: num(po.payAmountMultiplier),
     StartDate: date(ed.starterDetails?.startDate),
     LeaveDate: date(ed.leaverDetails?.leaveDate),
     SyncedAt: now,
