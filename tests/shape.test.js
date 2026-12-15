@@ -90,3 +90,27 @@ describe('next-available shape capture', () => {
     expect(r.fields).toEqual([expect.objectContaining({ name: '(value)', type: 'integer', example: '1001' })]);
   });
 });
+
+describe('payment method shape capture', () => {
+  it('tries every candidate type and keeps errors as their status', async () => {
+    const { SHAPE_ENDPOINTS, PAYMENT_METHOD_TYPES } = await import('../src/sync/shapes.js');
+    const seen = [];
+    const kf = {
+      paymentMethods: {
+        list: async (type) => {
+          seen.push(type);
+          if (type === 'invoice') return [{ Id: 7, Name: 'BACS' }];
+          const err = new Error('Not found');
+          err.response = { status: 404 };
+          throw err;
+        },
+      },
+    };
+    const out = await SHAPE_ENDPOINTS.paymentMethods.list(kf);
+    expect(seen).toEqual(PAYMENT_METHOD_TYPES);
+    expect(out.invoice).toEqual([{ Id: 7, Name: 'BACS' }]);
+    expect(out.purchase).toEqual(expect.objectContaining({ status: 404 }));
+    const report = buildShapeReport('GET /paymentmethods/{type}', out);
+    expect(report.fields.some((f) => f.name === 'invoice[].Name')).toBe(true);
+  });
+});

@@ -2,6 +2,11 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.24.3] - 2026-12-15
+
+### Added
+- **Debug → Response Shapes can now sample payment methods.** KashFlow stores only the Id of the payment method on each invoice and purchase payment (`PaymentLines[].Method`). The names come from `GET /paymentmethods/{type}`, but KashFlow's Swagger doesn't say what `type` is. The new `paymentMethods` capture tries the likely values and records the answer, or the HTTP status, for each one. Read-only: it only sends GET requests to KashFlow. This is the first step towards showing method names in hcs-app.
+
 ## [0.24.2] - 2026-12-15
 
 ### Fixed
