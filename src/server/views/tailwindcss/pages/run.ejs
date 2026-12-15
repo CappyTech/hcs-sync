@@ -1,21 +1,25 @@
-<h1 class="text-2xl font-semibold mb-2">Run Details</h1>
-<p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Run: <span class="font-mono"><%= run.id %></span></p>
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">
-    <div class="text-sm text-gray-500 dark:text-gray-400">Status</div>
-    <div class="mt-1"><span class="px-2 py-1 rounded text-xs <%= run.status === 'failed' ? 'bg-red-100 text-red-800' : run.status === 'interrupted' ? 'bg-amber-100 text-amber-800' : run.status === 'finished' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800' %>"><%= run.status %></span></div>
+<% const runBadge = statusBadge(run.status); const runTook = formatDuration(run.startedAt, run.finishedAt); %>
+<div class="mb-6">
+  <a href="/history" class="link text-sm"><i class="bi bi-arrow-left" aria-hidden="true"></i> Sync history</a>
+  <h1 class="page-title mt-2">Run on <%= formatDateTimeUK(run.startedAt) %></h1>
+  <p class="page-lead">Run ID <span class="font-mono text-xs"><%= run.id %></span></p>
+</div>
+<div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+  <div class="card">
+    <div class="card-label">Result</div>
+    <div class="card-value"><span class="badge badge-<%= runBadge.tone %> text-sm"><%= runBadge.label %></span></div>
   </div>
-  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">
-    <div class="text-sm text-gray-500 dark:text-gray-400">Started</div>
-    <div class="mt-1"><%= formatDateTimeUK(run.startedAt) %></div>
+  <div class="card">
+    <div class="card-label">Finished</div>
+    <div class="card-value text-base"><%= formatDateTimeUK(run.finishedAt) %></div>
   </div>
-  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">
-    <div class="text-sm text-gray-500 dark:text-gray-400">Finished</div>
-    <div class="mt-1"><%= formatDateTimeUK(run.finishedAt) %></div>
+  <div class="card">
+    <div class="card-label">Took</div>
+    <div class="card-value text-base"><%= runTook || '—' %></div>
   </div>
 </div>
 <% if (run?.summary?.error) { %>
-  <p class="text-sm mb-6 <%= run.status === 'interrupted' ? 'text-amber-800 dark:text-amber-300' : 'text-red-800 dark:text-red-300' %>"><%= run.summary.error %></p>
+  <div class="alert <%= run.status === 'interrupted' ? 'alert-warn' : 'alert-bad' %> mb-6" role="alert"><%= run.summary.error %></div>
 <% } %>
 
 <%
@@ -30,9 +34,9 @@
   const hasRunWarnings = failedLists.length || staleChecks.length || freshnessUnreadable.length || bankNotFetched.length;
 %>
 <% if (hasRunWarnings) { %>
-  <div class="p-4 mb-6 border border-amber-300 bg-amber-50 rounded-lg dark:bg-gray-800 dark:border-amber-700" data-testid="run-warnings">
-    <h2 class="text-lg font-semibold text-amber-800 dark:text-amber-300 mb-2">Completed with warnings</h2>
-    <ul class="list-disc pl-5 text-sm text-amber-900 dark:text-amber-200 space-y-1">
+  <div class="alert alert-warn mb-6" data-testid="run-warnings">
+    <h2 class="mb-2 text-base font-semibold">Completed with warnings</h2>
+    <ul class="list-disc pl-5 space-y-1">
       <% staleChecks.forEach((c) => { %>
         <li><span class="font-semibold"><%= c.collection %></span> lag KashFlow: stored up to <%= c.highestStored ?? 'none' %>, KashFlow next is <%= c.nextAvailable %> (<%= c.gap %> behind).</li>
       <% }) %>
@@ -50,25 +54,25 @@
 <% } %>
 
 <% if (freshnessChecks.length) { %>
-  <h2 class="text-xl font-semibold mb-2">Freshness</h2>
+  <h2 class="section-title mt-8">Freshness</h2>
   <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Highest stored Number vs KashFlow's next free number. A gap above <%= runSummary.freshness.threshold %> is a warning.</p>
-  <div class="relative overflow-x-auto shadow-md sm:rounded-lg mb-6">
-    <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
-      <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+  <div class="table-wrap mb-6">
+    <table class="data-table">
+      <thead>
         <tr>
-          <th class="px-6 py-3">Collection</th>
-          <th class="px-6 py-3">Highest stored</th>
-          <th class="px-6 py-3">KashFlow next</th>
-          <th class="px-6 py-3">Gap</th>
+          <th>Collection</th>
+          <th>Highest stored</th>
+          <th>KashFlow next</th>
+          <th>Gap</th>
         </tr>
       </thead>
       <tbody>
         <% freshnessChecks.forEach((c) => { %>
-          <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700">
-            <th scope="row" class="px-6 py-4 font-medium text-gray-900 whitespace-nowrap dark:text-white"><%= c.collection %></th>
-            <td class="px-6 py-4"><%= c.highestStored ?? '—' %></td>
-            <td class="px-6 py-4"><%= c.nextAvailable %></td>
-            <td class="px-6 py-4 <%= c.stale ? 'text-red-700 dark:text-red-400 font-semibold' : '' %>"><%= c.gap %></td>
+          <tr>
+            <th scope="row" class="whitespace-nowrap"><%= labelFor(c.collection) %></th>
+            <td><%= c.highestStored ?? '—' %></td>
+            <td><%= c.nextAvailable %></td>
+            <td class="<%= c.stale ? 'text-red-700 dark:text-red-400 font-semibold' : '' %>"><%= c.gap %></td>
           </tr>
         <% }) %>
       </tbody>
@@ -76,7 +80,7 @@
   </div>
 <% } %>
 
-<h2 class="text-xl font-semibold mb-2">Log</h2>
+<h2 class="section-title mt-8">Log</h2>
 <% const allLogs = Array.isArray(run.logs) ? run.logs : []; %>
 <% const logLimitRaw = String((query && query.logLimit) || '200').trim().toLowerCase(); %>
 <% const maxShow = logLimitRaw === 'all' ? null : Math.max(1, Number.parseInt(logLimitRaw, 10) || 200); %>
@@ -86,7 +90,7 @@
   <% if (mongoCollection) { %><input type="hidden" name="mongoCollection" value="<%= mongoCollection %>" /><% } %>
   <% if (mongoType) { %><input type="hidden" name="mongoType" value="<%= mongoType %>" /><% } %>
   <label for="logLimit" class="text-xs text-gray-500 dark:text-gray-400">Show</label>
-  <select id="logLimit" name="logLimit" class="text-xs border border-gray-200 rounded px-2 py-1 dark:bg-gray-800 dark:border-gray-700" data-auto-submit>
+  <select id="logLimit" name="logLimit" class="rounded-lg border border-gray-300 bg-white py-1 pl-2 pr-8 text-xs dark:border-gray-600 dark:bg-gray-800" data-auto-submit>
     <option value="50" <%= logLimitRaw === '50' ? 'selected' : '' %>>50</option>
     <option value="100" <%= logLimitRaw === '100' ? 'selected' : '' %>>100</option>
     <option value="200" <%= (logLimitRaw === '200' || logLimitRaw === '') ? 'selected' : '' %>>200</option>
@@ -99,28 +103,28 @@
   <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
     Showing <%= runLogs.length %> of <%= allLogs.length %> entries.
   </p>
-  <div class="relative overflow-x-auto shadow-md sm:rounded-lg mb-6">
-    <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
-      <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+  <div class="table-wrap mb-6">
+    <table class="data-table">
+      <thead>
         <tr>
-          <th class="px-6 py-3">Time</th>
-          <th class="px-6 py-3">Level</th>
-          <th class="px-6 py-3">Stage</th>
-          <th class="px-6 py-3">Message</th>
+          <th>Time</th>
+          <th>Level</th>
+          <th>Stage</th>
+          <th>Message</th>
         </tr>
       </thead>
       <tbody>
         <% runLogs.forEach((l, idx) => { %>
-          <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700">
-            <td class="px-6 py-4 whitespace-nowrap"><%= formatDateTimeUK(l.ts) %></td>
-            <td class="px-6 py-4"><span class="font-mono text-xs"><%= l.level %></span></td>
-            <td class="px-6 py-4"><span class="font-mono text-xs"><%= l.stage || '—' %></span></td>
-            <td class="px-6 py-4">
+          <tr>
+            <td class="whitespace-nowrap"><%= formatDateTimeUK(l.ts) %></td>
+            <td><span class="badge badge-<%= statusBadge(l.level).tone %>"><%= statusBadge(l.level).label %></span></td>
+            <td><span class="font-mono text-xs"><%= l.stage || '—' %></span></td>
+            <td>
               <div><%= l.message %></div>
               <% if (l.meta) { %>
                 <details class="mt-1">
-                  <summary class="cursor-pointer text-xs text-gray-500 dark:text-gray-400">meta</summary>
-                  <pre class="overflow-auto bg-gray-50 dark:bg-gray-800 p-2 rounded text-xs"><%= JSON.stringify(l.meta, null, 2) %></pre>
+                  <summary class="details-toggle">Details</summary>
+                  <pre class="code-block"><%= JSON.stringify(l.meta, null, 2) %></pre>
                 </details>
               <% } %>
             </td>
@@ -131,31 +135,31 @@
   </div>
 <% } %>
 
-<h2 class="text-xl font-semibold mb-2">Mongo</h2>
+<h2 class="section-title mt-8">Database writes</h2>
 <% const mongo = run?.summary?.mongo || null; %>
 <% if (!mongo) { %>
   <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">No Mongo summary recorded for this run.</p>
 <% } else { %>
-  <div class="relative overflow-x-auto shadow-md sm:rounded-lg mb-6">
-    <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
-      <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+  <div class="table-wrap mb-6">
+    <table class="data-table">
+      <thead>
         <tr>
-          <th class="px-6 py-3">Collection</th>
-          <th class="px-6 py-3">Upserted (Added)</th>
-          <th class="px-6 py-3">Matched</th>
-          <th class="px-6 py-3">Modified</th>
-          <th class="px-6 py-3">Attempted Ops</th>
-          <th class="px-6 py-3">Affected</th>
+          <th>Collection</th>
+          <th>Added</th>
+          <th>Matched</th>
+          <th>Modified</th>
+          <th>Attempted</th>
+          <th>Affected</th>
         </tr>
       </thead>
       <tbody>
         <% Object.entries(mongo).forEach(([name, s]) => { %>
-          <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700">
-            <th scope="row" class="px-6 py-4 font-medium text-gray-900 whitespace-nowrap dark:text-white"><%= name %></th>
-            <td class="px-6 py-4">
+          <tr>
+            <th scope="row" class="whitespace-nowrap"><%= labelFor(name) %></th>
+            <td>
               <% const hasUpsertDocs = (run?.summary?.mongoUpserts?.[name]?.filters || []).length > 0; %>
               <% if ((s?.upserted || 0) > 0) { %>
-                <a class="text-blue-600 hover:underline" href="/history/<%= run.id %>?mongoCollection=<%= encodeURIComponent(name) %>&mongoType=upserted#mongo-upserted"><%= s?.upserted || 0 %></a>
+                <a class="link" href="/history/<%= run.id %>?mongoCollection=<%= encodeURIComponent(name) %>&mongoType=upserted#mongo-upserted"><%= s?.upserted || 0 %></a>
                 <% if (!hasUpsertDocs) { %>
                   <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">(drilldown may require a newer run)</span>
                 <% } %>
@@ -163,10 +167,10 @@
                 <%= s?.upserted || 0 %>
               <% } %>
             </td>
-            <td class="px-6 py-4"><%= s?.matched || 0 %></td>
-            <td class="px-6 py-4"><%= s?.modified || 0 %></td>
-            <td class="px-6 py-4"><%= s?.attemptedOps || 0 %></td>
-            <td class="px-6 py-4"><%= s?.affected || 0 %></td>
+            <td><%= s?.matched || 0 %></td>
+            <td><%= s?.modified || 0 %></td>
+            <td><%= s?.attemptedOps || 0 %></td>
+            <td><%= s?.affected || 0 %></td>
           </tr>
         <% }) %>
       </tbody>
@@ -175,7 +179,7 @@
 
   <% if (mongoCollection && mongoType === 'upserted') { %>
     <div id="mongo-upserted" class="mb-6 scroll-mt-24">
-      <h3 class="text-lg font-semibold mb-2">Upserted Docs: <span class="font-mono text-sm"><%= mongoCollection %></span></h3>
+      <h3 class="mb-2 text-base font-semibold">Documents added: <%= labelFor(mongoCollection) %></h3>
       <% if (mongoDocsSource) { %>
         <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Source: <span class="font-mono"><%= mongoDocsSource %></span></p>
       <% } %>
@@ -197,18 +201,18 @@
           }; %>
           <% mongoDocs.forEach((doc, i) => { %>
             <% const k = keyFor(doc); %>
-            <div id="mongo-doc-<%= i %>" class="border border-gray-200 rounded-lg dark:border-gray-700">
-              <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-t-lg">
+            <div id="mongo-doc-<%= i %>" class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/40">
                 <div class="text-sm">
                   <span class="font-semibold">Doc</span>
                   <% if (k) { %><span class="ml-2 font-mono text-xs text-gray-500"><%= k %></span><% } %>
                 </div>
                 <div class="text-xs text-gray-500 flex items-center gap-3">
-                  <a class="text-blue-600 hover:underline relative z-10" href="#mongo-doc-<%= i %>">Link</a>
+                  <a class="link relative z-10" href="#mongo-doc-<%= i %>">Link</a>
                 </div>
               </div>
               <div class="p-3">
-                <pre class="overflow-auto bg-gray-50 dark:bg-gray-800 p-3 rounded text-xs"><%= JSON.stringify(doc, null, 2) %></pre>
+                <pre class="code-block mt-0"><%= JSON.stringify(doc, null, 2) %></pre>
               </div>
             </div>
           <% }) %>
@@ -218,7 +222,7 @@
   <% } %>
 <% } %>
 
-<h2 class="text-xl font-semibold mb-2">Audit Trail</h2>
+<h2 class="section-title mt-8">Field changes</h2>
 <%
   const collections = [...new Set((auditEntries || []).map(e => e.collection))].sort();
   const auditUpdates = (auditEntries || []).filter(e => e.action === 'update');
@@ -240,44 +244,44 @@
       <span class="text-xs text-gray-400 mx-1">|</span>
       <span class="text-xs text-gray-500 dark:text-gray-400">Filter:</span>
       <a href="?<%= mongoCollection ? 'mongoCollection=' + encodeURIComponent(mongoCollection) + '&' : '' %><%= (typeof query !== 'undefined' && query?.logLimit) ? 'logLimit=' + encodeURIComponent(query.logLimit) + '&' : '' %>"
-         class="text-xs px-2 py-0.5 rounded <%= !auditCollection ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400' %>">All</a>
+         class="text-xs px-2 py-0.5 rounded <%= !auditCollection ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300' %>">All</a>
       <% collections.forEach(col => { %>
         <a href="?<%= mongoCollection ? 'mongoCollection=' + encodeURIComponent(mongoCollection) + '&' : '' %><%= (typeof query !== 'undefined' && query?.logLimit) ? 'logLimit=' + encodeURIComponent(query.logLimit) + '&' : '' %>auditCollection=<%= encodeURIComponent(col) %>"
-           class="text-xs px-2 py-0.5 rounded <%= auditCollection === col ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400' %>"><%= col %></a>
+           class="text-xs px-2 py-0.5 rounded <%= auditCollection === col ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300' %>"><%= col %></a>
       <% }) %>
     <% } %>
   </div>
 
   <div class="space-y-3 mb-6">
     <% (auditEntries || []).forEach((entry, idx) => { %>
-      <div id="audit-<%= idx %>" class="border border-gray-200 rounded-lg dark:border-gray-700 scroll-mt-24">
-        <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-t-lg">
+      <div id="audit-<%= idx %>" class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 scroll-mt-24">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/40">
           <div class="text-sm">
-            <span class="font-semibold"><%= entry.collection %></span>
+            <span class="font-semibold"><%= labelFor(entry.collection) %></span>
             <span class="ml-2 font-mono text-xs text-gray-500"><%= entry.documentId %></span>
-            <span class="ml-2 px-2 py-0.5 rounded text-xs <%= entry.action === 'create' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300' %>"><%= entry.action %></span>
+            <span class="ml-2 badge <%= entry.action === 'create' ? 'badge-ok' : 'badge-info' %>"><%= entry.action === 'create' ? 'Added' : 'Changed' %></span>
           </div>
           <div class="text-xs text-gray-500 flex items-center gap-3">
-            <a class="text-blue-600 hover:underline" href="#audit-<%= idx %>">Link</a>
+            <a class="link" href="#audit-<%= idx %>">Link</a>
             <span><%= formatDateTimeUK(entry.timestamp) %></span>
           </div>
         </div>
         <% if (entry.action === 'update' && entry.changes && entry.changes.length > 0) { %>
           <div class="p-3">
-            <table class="w-full text-xs text-left text-gray-500 dark:text-gray-400">
-              <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+            <table class="data-table text-xs">
+              <thead>
                 <tr>
-                  <th class="px-3 py-2">Field</th>
-                  <th class="px-3 py-2">Before</th>
-                  <th class="px-3 py-2">After</th>
+                  <th>Field</th>
+                  <th>Before</th>
+                  <th>After</th>
                 </tr>
               </thead>
               <tbody>
                 <% entry.changes.forEach(ch => { %>
-                  <tr class="border-b dark:border-gray-700">
-                    <td class="px-3 py-2 font-mono whitespace-nowrap"><%= ch.path %></td>
-                    <td class="px-3 py-2"><pre class="inline bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 px-1 rounded text-xs overflow-auto max-w-xs"><%= typeof ch.before === 'object' ? JSON.stringify(ch.before, null, 2) : String(ch.before ?? '—') %></pre></td>
-                    <td class="px-3 py-2"><pre class="inline bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 px-1 rounded text-xs overflow-auto max-w-xs"><%= typeof ch.after === 'object' ? JSON.stringify(ch.after, null, 2) : String(ch.after ?? '—') %></pre></td>
+                  <tr>
+                    <td class="font-mono whitespace-nowrap"><%= ch.path %></td>
+                    <td><pre class="inline bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 px-1 rounded text-xs overflow-auto max-w-xs"><%= typeof ch.before === 'object' ? JSON.stringify(ch.before, null, 2) : String(ch.before ?? '—') %></pre></td>
+                    <td><pre class="inline bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 px-1 rounded text-xs overflow-auto max-w-xs"><%= typeof ch.after === 'object' ? JSON.stringify(ch.after, null, 2) : String(ch.after ?? '—') %></pre></td>
                   </tr>
                 <% }) %>
               </tbody>
@@ -293,21 +297,25 @@
   </div>
 <% } %>
 
-<h2 class="text-xl font-semibold mb-2">Changes</h2>
+<h2 class="section-title mt-8">Changes</h2>
 <% if (!run.changes || run.changes.length === 0) { %>
   <p class="text-sm text-gray-500 dark:text-gray-400">No changes recorded for this run.</p>
 <% } else { %>
   <div class="space-y-3">
     <% run.changes.forEach((c, idx) => { %>
-      <div id="change-<%= c.id %>" class="border border-gray-200 rounded-lg dark:border-gray-700 scroll-mt-24">
-        <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-t-lg">
+      <div id="change-<%= c.id %>" class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 scroll-mt-24">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/40">
           <div class="text-sm">
-            <span class="font-semibold"><%= c.entityType %></span>
-            <span class="ml-2 font-mono text-xs text-gray-500"><%= c.entityId %></span>
-            <span class="ml-2 px-2 py-0.5 rounded text-xs <%= c.action === 'delete' ? 'bg-red-100 text-red-800' : c.action === 'create' ? 'bg-green-100 text-green-800' : c.action === 'update' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800' %>"><%= c.action %></span>
+            <% if (c.entityType === 'metric') { %>
+              <span class="font-semibold"><%= labelFor(c.entityId) %></span>
+            <% } else { %>
+              <span class="font-semibold"><%= labelFor(c.entityType) %></span>
+              <span class="ml-2 font-mono text-xs text-gray-500"><%= c.entityId %></span>
+            <% } %>
+            <span class="ml-2 badge <%= c.action === 'delete' ? 'badge-bad' : c.action === 'create' ? 'badge-ok' : c.action === 'update' ? 'badge-info' : 'badge-muted' %>"><%= c.action ? c.action.charAt(0).toUpperCase() + c.action.slice(1) : '' %></span>
           </div>
           <div class="text-xs text-gray-500 flex items-center gap-3">
-            <a class="text-blue-600 hover:underline relative z-10" href="#change-<%= c.id %>">Link</a>
+            <a class="link relative z-10" href="#change-<%= c.id %>">Link</a>
             <span><%= formatDateTimeUK(c.ts) %></span>
           </div>
         </div>
@@ -315,31 +323,23 @@
           <% if (c.reason) { %>
             <p class="mb-2 text-sm"><span class="font-medium">Why:</span> <%= c.reason %></p>
           <% } %>
-          <div id="accordion-<%= idx %>" data-accordion="collapse" class="w-full">
-            <h2 id="acc-head-<%= idx %>">
-              <button type="button" class="flex items-center justify-between w-full p-2 font-medium text-gray-500 border border-gray-200 rounded-t-xl focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-800 dark:border-gray-700 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 gap-3" data-accordion-target="#acc-body-<%= idx %>" aria-expanded="false" aria-controls="acc-body-<%= idx %>">
-                <span>Details</span>
-                <svg data-accordion-icon class="w-3 h-3 rotate-180 shrink-0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
-                  <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5 5 1 1 5"/>
-                </svg>
-              </button>
-            </h2>
-            <div id="acc-body-<%= idx %>" class="hidden" aria-labelledby="acc-head-<%= idx %>">
-              <div class="p-3 border border-gray-200 dark:border-gray-700">
+          <details>
+            <summary class="details-toggle">Details</summary>
+              <div class="mt-2">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div>
                     <div class="font-semibold mb-1">Before</div>
-                    <pre class="overflow-auto bg-gray-50 dark:bg-gray-800 p-2 rounded"><%= JSON.stringify(c.before, null, 2) %></pre>
+                    <pre class="code-block mt-0"><%= JSON.stringify(c.before, null, 2) %></pre>
                   </div>
                   <div>
                     <div class="font-semibold mb-1">After</div>
-                    <pre class="overflow-auto bg-gray-50 dark:bg-gray-800 p-2 rounded"><%= JSON.stringify(c.after, null, 2) %></pre>
+                    <pre class="code-block mt-0"><%= JSON.stringify(c.after, null, 2) %></pre>
                   </div>
                 </div>
                 <% if (c.diff) { %>
                   <div class="mt-3">
                     <div class="font-semibold mb-1">Diff</div>
-                    <pre class="overflow-auto bg-gray-50 dark:bg-gray-800 p-2 rounded"><%= JSON.stringify(c.diff, null, 2) %></pre>
+                    <pre class="code-block mt-0"><%= JSON.stringify(c.diff, null, 2) %></pre>
                   </div>
                 <% } %>
                 <div class="mt-3 flex items-center gap-2">
@@ -347,22 +347,21 @@
                     <form method="post" action="/history/<%= run.id %>/revert/<%= c.id %>">
                       <% if (csrfToken) { %><input type="hidden" name="_csrf" value="<%= csrfToken %>" /><% } %>
                       <input type="hidden" name="note" value="Manual revert requested" />
-                      <button class="text-white bg-amber-600 hover:bg-amber-700 focus:ring-4 focus:outline-none focus:ring-amber-300 font-medium rounded-lg text-xs px-3 py-1.5 dark:bg-amber-500 dark:hover:bg-amber-600 dark:focus:ring-amber-800" type="submit">Mark Reverted</button>
+                      <button class="btn btn-plain btn-sm" type="submit">Mark reverted</button>
                     </form>
                   <% } else { %>
-                    <span class="px-2 py-1 rounded text-xs bg-gray-100 text-gray-800">Reverted</span>
+                    <span class="badge badge-muted">Reverted</span>
                     <% if (c.revertNote) { %><span class="text-xs text-gray-500">— <%= c.revertNote %></span><% } %>
                   <% } %>
                   <form method="post" action="/pull" style="display:contents">
                     <button type="button"
                       data-pull-entity-type="<%= c.entityType %>"
                       data-pull-entity-id="<%= c.entityId %>"
-                      class="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-xs px-3 py-1.5 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus:ring-blue-800">Manual Pull</button>
+                      class="btn btn-plain btn-sm">Pull again from KashFlow</button>
                   </form>
                 </div>
               </div>
-            </div>
-          </div>
+          </details>
         </div>
       </div>
     <% }) %>

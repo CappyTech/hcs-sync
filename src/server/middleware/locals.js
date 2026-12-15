@@ -4,6 +4,7 @@ import { APP_BUILD } from '../buildInfo.js';
 import { getEffectiveCronConfig } from '../syncController.js';
 import { appPublicUrl } from './auth.js';
 import { companyName, syncLabel } from '../../util/brand.js';
+import { labelFor, countRows, statusBadge, formatDuration, summariseRun } from '../labels.js';
 
 // Make cron config and nav helpers available to templates.
 export function templateLocals(req, res, next) {
@@ -19,6 +20,12 @@ export function templateLocals(req, res, next) {
   res.locals.appPublic = appPublicUrl();
   res.locals.companyName = companyName();
   res.locals.syncLabel = syncLabel();
+  // Plain labels for internal names (labels.js).
+  res.locals.labelFor = labelFor;
+  res.locals.countRows = countRows;
+  res.locals.statusBadge = statusBadge;
+  res.locals.formatDuration = formatDuration;
+  res.locals.summariseRun = summariseRun;
 
   res.locals.formatCronHuman = (schedule) => {
     const expr = String(schedule || '').trim();

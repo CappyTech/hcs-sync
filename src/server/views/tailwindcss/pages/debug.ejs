@@ -1,29 +1,31 @@
-<h1 class="text-2xl font-semibold mb-2">Debug</h1>
-<p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Compare a single entity between MongoDB and KashFlow to diagnose sync issues.</p>
+<div class="mb-6">
+  <h1 class="page-title">Debug</h1>
+  <p class="page-lead">Compare one record in the HCS database with KashFlow to find out why it is out of step.</p>
+</div>
 
 <!-- ── Lookup form ──────────────────────────────────────────────────── -->
-<section class="mb-6">
+<section class="card mb-6">
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
     <div>
-      <label for="entityType" class="block mb-1 text-sm font-medium text-gray-900 dark:text-gray-100">Entity Type</label>
-      <select id="entityType" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+      <label for="entityType" class="field-label">Entity Type</label>
+      <select id="entityType" class="field">
         <% entityTypes.forEach(function(et) { %>
           <option value="<%= et.type %>" <%= et.type === (query?.entityType || 'purchase') ? 'selected' : '' %>><%= et.label %></option>
         <% }); %>
       </select>
     </div>
     <div>
-      <label for="entityId" class="block mb-1 text-sm font-medium text-gray-900 dark:text-gray-100">Number / Code</label>
-      <input id="entityId" type="text" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white" placeholder="e.g. 2344375" value="<%= query?.entityId || '' %>" />
+      <label for="entityId" class="field-label">Number / Code</label>
+      <input id="entityId" type="text" class="field" placeholder="e.g. 2344375" value="<%= query?.entityId || '' %>" />
     </div>
     <div>
-      <button id="btn-debug" type="button" class="text-white bg-blue-700 hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 w-full">
+      <button id="btn-debug" type="button" class="btn btn-primary w-full">
         Diagnose
       </button>
     </div>
     <div>
-      <button id="btn-pull" type="button" class="text-white bg-green-700 hover:bg-green-800 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5 dark:bg-green-600 dark:hover:bg-green-700 dark:focus:ring-green-800 w-full" disabled>
-        Pull &amp; Sync
+      <button id="btn-pull" type="button" class="btn btn-plain w-full" disabled>
+        Pull from KashFlow and save
       </button>
     </div>
   </div>
@@ -31,24 +33,24 @@
 
 <!-- ── Loading indicator ────────────────────────────────────────────── -->
 <div id="loading" class="hidden mb-4">
-  <div class="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
+  <div class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
     <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
     <span id="loading-text">Fetching...</span>
   </div>
 </div>
 
 <!-- ── Error banner ─────────────────────────────────────────────────── -->
-<div id="error-banner" class="hidden p-4 mb-4 text-sm text-red-800 rounded-lg bg-red-50 dark:bg-gray-800 dark:text-red-400" role="alert"></div>
+<div id="error-banner" class="hidden alert alert-bad" role="alert"></div>
 
 <!-- ── Pull success banner ──────────────────────────────────────────── -->
-<div id="pull-banner" class="hidden p-4 mb-4 text-sm text-green-800 rounded-lg bg-green-50 dark:bg-gray-800 dark:text-green-400" role="alert"></div>
+<div id="pull-banner" class="hidden alert alert-ok" role="alert"></div>
 
 <!-- ── Results ──────────────────────────────────────────────────────── -->
 <div id="results" class="hidden space-y-6">
 
   <!-- Diagnosis -->
   <section>
-    <h2 class="text-xl font-semibold mb-3">Diagnosis</h2>
+    <h2 class="section-title">Diagnosis</h2>
     <div id="diagnosis-list" class="space-y-2"></div>
   </section>
 
@@ -57,16 +59,16 @@
 
     <!-- MongoDB -->
     <section>
-      <h2 class="text-xl font-semibold mb-3">MongoDB</h2>
-      <div id="mongo-card" class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">
+      <h2 class="section-title">MongoDB</h2>
+      <div id="mongo-card" class="card">
         <p class="text-sm text-gray-500 dark:text-gray-400">Run a diagnosis to see results.</p>
       </div>
     </section>
 
     <!-- KashFlow -->
     <section>
-      <h2 class="text-xl font-semibold mb-3">KashFlow</h2>
-      <div id="kashflow-card" class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">
+      <h2 class="section-title">KashFlow</h2>
+      <div id="kashflow-card" class="card">
         <p class="text-sm text-gray-500 dark:text-gray-400">Run a diagnosis to see results.</p>
       </div>
     </section>
@@ -75,25 +77,25 @@
 </div>
 
 <!-- ── Response shapes ──────────────────────────────────────────────── -->
-<section class="mt-10">
-  <h2 class="text-xl font-semibold mb-1">Response Shapes</h2>
+<section class="card mt-10">
+  <h2 class="section-title mb-1">Response shapes</h2>
   <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Sample live KashFlow responses and infer field types — KashFlow's Swagger is incomplete, so this is the source for updating the API documentation (hcs-app apiDocsConfig.js).</p>
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end mb-4">
     <div>
-      <label for="shapeEntity" class="block mb-1 text-sm font-medium text-gray-900 dark:text-gray-100">Entity</label>
-      <select id="shapeEntity" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+      <label for="shapeEntity" class="field-label">Entity</label>
+      <select id="shapeEntity" class="field">
         <% (shapeEntities || []).forEach(function(name) { %>
           <option value="<%= name %>"><%= name %></option>
         <% }); %>
       </select>
     </div>
     <div>
-      <button id="btn-shape" type="button" class="text-white bg-blue-700 hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 w-full">
+      <button id="btn-shape" type="button" class="btn btn-primary w-full">
         Capture shape
       </button>
     </div>
     <div>
-      <button id="btn-shape-copy" type="button" class="text-gray-900 bg-white border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-gray-200 font-medium rounded-lg text-sm px-5 py-2.5 dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:hover:bg-gray-700 w-full" disabled>
+      <button id="btn-shape-copy" type="button" class="btn btn-plain w-full" disabled>
         Copy JSON
       </button>
     </div>
@@ -136,9 +138,9 @@
   }
 
   function diagBadge(code) {
-    if (code.startsWith('OK')) return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
-    if (code.includes('MISMATCH') || code.includes('STALE')) return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300';
-    return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+    if (code.startsWith('OK')) return 'bg-green-50 text-green-800 dark:bg-green-900/30 dark:text-green-300';
+    if (code.includes('MISMATCH') || code.includes('STALE')) return 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300';
+    return 'bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-300';
   }
 
   function formatDate(v) {
@@ -225,8 +227,8 @@
       display = formatDate(value);
     } else if (typeof value === 'boolean') {
       display = value
-        ? '<span class="text-green-600 font-medium">Yes</span>'
-        : '<span class="text-red-600 font-medium">No</span>';
+        ? '<span class="text-green-700 dark:text-green-400 font-medium">Yes</span>'
+        : '<span class="text-red-700 dark:text-red-400 font-medium">No</span>';
     } else if (value === null || value === undefined) {
       display = '<span class="text-gray-400">null</span>';
     } else {
@@ -337,12 +339,12 @@
     var rows = (report.fields || []).map(function (f) {
       return '<tr class="border-b border-gray-100 dark:border-gray-700 align-top">'
         + '<td class="py-1 pr-3 font-mono text-xs text-gray-700 dark:text-gray-300 whitespace-nowrap">' + escapeHtml(f.name) + '</td>'
-        + '<td class="py-1 pr-3 font-mono text-xs text-blue-700 dark:text-blue-300 whitespace-nowrap">' + escapeHtml(f.type) + '</td>'
+        + '<td class="py-1 pr-3 font-mono text-xs text-green-700 dark:text-green-300 whitespace-nowrap">' + escapeHtml(f.type) + '</td>'
         + '<td class="py-1 pr-3 text-xs">' + (f.optional ? '<span class="text-amber-600 dark:text-amber-400">optional</span>' : '<span class="text-gray-400">always</span>') + '</td>'
         + '<td class="py-1 font-mono text-xs text-gray-500 dark:text-gray-400 break-all">' + (f.example !== undefined ? escapeHtml(f.example) : '') + '</td>'
         + '</tr>';
     });
-    return '<div class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">'
+    return '<div class="card">'
       + '<div class="flex items-baseline justify-between mb-2 gap-2 flex-wrap">'
       + '<span class="font-mono text-sm font-semibold">' + escapeHtml(report.endpoint) + '</span>'
       + '<span class="text-xs text-gray-500 dark:text-gray-400">sampled ' + report.sampledItems + ' of ' + report.totalItems + ' item(s) · ' + (report.fields || []).length + ' fields · ' + escapeHtml(report.fetchedAt) + '</span>'

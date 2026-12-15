@@ -2,6 +2,19 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.24.1] - 2026-12-15
+
+### Changed
+- **Dashboard tidy, still dark by default.** One set of shared building blocks (buttons, cards, badges, tables) for every page. Buttons follow hcs-app's rule: green for the main action, red for anything destructive, plain for the rest — so Run sync is green, Remove duplicates (was the orange "Dedup & UUID Backfill") is red, and the Staffology, Debug and run-page buttons are plain or green instead of blue, green, orange and grey.
+- **Dashboard:** four status cards (sync state and last run, next run, schedule health, schedule) replace three thin ones and the separate Cron panel. Progress bars use one green instead of seven colours. The records table uses plain labels ("Bank transactions", not `bankTransactions`) and folds the removed and fetched tallies into their collection's row instead of listing `customersSoftDeleted` and friends as rows of their own.
+- **History:** each run leads with when it started, how long it took and a short summary of what changed ("Invoices: 2 added, 3 changed"); the run ID is shortened and moved to the end. The run page is headed by its date, with the ID beneath.
+- **Settings:** schedule health is shown as labelled values (on, schedule, time zone, next run, job running, last runs, problems) instead of a raw JSON dump, which stays behind a "Raw health data" toggle.
+- **Logs:** every row has the same shape — time, level badge, message, then "Record counts" or "Details" toggles — instead of a mix of pills, accordions and links.
+- **Top nav:** the site name on the left, pages with readable labels beside their icons, theme and Log out on the right; on phones the pages get their own row. History and Logs tables fold the status under the time on phones.
+
+### Fixed
+- The "Details" button on each change on a run page never opened (it relied on Flowbite's script, which the page does not load). It is now a plain expandable section.
+
 ## [0.24.0] - 2026-12-11
 
 ### Added

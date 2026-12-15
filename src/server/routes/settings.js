@@ -5,7 +5,7 @@ import { isMongooseEnabled } from '../../db/mongoose.js';
 import { requireAdmin } from '../middleware/auth.js';
 import {
   isRunning, lastRun, lastCounts, lastError,
-  getEffectiveCronConfig, currentCronHealth, loadSettingsIntoCache, applyCronConfig,
+  getEffectiveCronConfig, currentCronHealth, computeNextCronRunAtMs, loadSettingsIntoCache, applyCronConfig,
 } from '../syncController.js';
 
 const router = express.Router();
@@ -22,6 +22,7 @@ router.get('/settings', requireAdmin, async (req, res) => {
     lastError,
     cronConfig: eff,
     cronHealth,
+    cronNextRunAt: computeNextCronRunAtMs(eff),
     settingsEditable: isMongooseEnabled(),
     query: req.query || {},
   });

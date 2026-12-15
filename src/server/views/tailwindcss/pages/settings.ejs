@@ -1,59 +1,102 @@
-<h1 class="text-2xl font-semibold mb-2">Settings</h1>
-<p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Configure scheduler settings for this container.</p>
+<div class="mb-6">
+  <h1 class="page-title">Settings</h1>
+  <p class="page-lead">When the KashFlow sync runs on its own, for this container.</p>
+</div>
 
 <% if (query?.ok) { %>
-  <div class="p-4 mb-4 text-sm text-green-800 rounded-lg bg-green-50 dark:bg-gray-800 dark:text-green-400" role="alert">
-    Settings saved.
-  </div>
+  <div class="alert alert-ok" role="alert">Settings saved.</div>
 <% } %>
 
 <% if (query?.error) { %>
-  <div class="p-4 mb-4 text-sm text-red-800 rounded-lg bg-red-50 dark:bg-gray-800 dark:text-red-400" role="alert">
+  <div class="alert alert-bad" role="alert">
     <span class="font-medium">Error:</span> <%= query.error %>
   </div>
 <% } %>
 
-<section class="mb-8">
-  <h2 class="text-xl font-semibold mb-2">Cron</h2>
-  <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">When enabled, manual runs are disabled and sync runs on the schedule.</p>
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+<section class="card" aria-labelledby="schedule-heading">
+  <h2 id="schedule-heading" class="section-title">Schedule</h2>
+  <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">While the schedule is on, the sync runs by itself and the Run sync button is off.</p>
 
   <% if (!settingsEditable) { %>
-    <div class="p-4 mb-4 text-sm text-amber-800 rounded-lg bg-amber-50 dark:bg-gray-800 dark:text-amber-400" role="alert">
-      MongoDB is not configured, so settings cannot be saved. Configure MongoDB to manage cron from the UI.
+    <div class="alert alert-warn" role="alert">
+      MongoDB is not configured, so settings cannot be saved here. Configure MongoDB to manage the schedule from this page.
     </div>
   <% } %>
 
   <form method="post" action="/settings/cron" class="space-y-4">
     <% if (csrfToken) { %><input type="hidden" name="_csrf" value="<%= csrfToken %>" /><% } %>
     <div class="flex items-center">
-      <input id="cronEnabled" name="enabled" type="checkbox" value="1" class="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500" <%= cronConfig?.enabled ? 'checked' : '' %> <%= settingsEditable ? '' : 'disabled' %> />
-      <label for="cronEnabled" class="ml-2 text-sm font-medium text-gray-900 dark:text-gray-100">Enable cron</label>
+      <input id="cronEnabled" name="enabled" type="checkbox" value="1" class="h-4 w-4 rounded border-gray-300 bg-gray-100 text-green-600 focus:ring-green-500 dark:border-gray-600 dark:bg-gray-700" <%= cronConfig?.enabled ? 'checked' : '' %> <%= settingsEditable ? '' : 'disabled' %> />
+      <label for="cronEnabled" class="ml-2 text-sm font-medium text-gray-900 dark:text-gray-100">Run on a schedule</label>
     </div>
 
     <div>
-      <label class="block mb-1 text-sm font-medium text-gray-900 dark:text-gray-100" for="cronSchedule">Schedule</label>
-      <input id="cronSchedule" name="schedule" type="text" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white" value="<%= cronConfig?.schedule || '' %>" placeholder="0 * * * *" <%= settingsEditable ? '' : 'disabled' %> />
-      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">5-field cron expression (min hour day month day-of-week).</p>
+      <label class="field-label" for="cronSchedule">Schedule (cron)</label>
+      <input id="cronSchedule" name="schedule" type="text" class="field font-mono" value="<%= cronConfig?.schedule || '' %>" placeholder="0 * * * *" <%= settingsEditable ? '' : 'disabled' %> />
+      <p class="field-help">Five fields: minute, hour, day of month, month, day of week.<% if (cronConfig?.schedule) { %> Now: <%= formatCronHuman(cronConfig.schedule) %>.<% } %></p>
     </div>
 
     <div>
-      <label class="block mb-1 text-sm font-medium text-gray-900 dark:text-gray-100" for="cronTimezone">Timezone (optional)</label>
-      <input id="cronTimezone" name="timezone" type="text" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white" value="<%= cronConfig?.timezone || '' %>" placeholder="Europe/London" <%= settingsEditable ? '' : 'disabled' %> />
+      <label class="field-label" for="cronTimezone">Time zone (optional)</label>
+      <input id="cronTimezone" name="timezone" type="text" class="field" value="<%= cronConfig?.timezone || '' %>" placeholder="Europe/London" <%= settingsEditable ? '' : 'disabled' %> />
     </div>
 
     <div>
-      <label class="block mb-1 text-sm font-medium text-gray-900 dark:text-gray-100" for="cronStale">Health stale window (ms)</label>
-      <input id="cronStale" name="healthStaleMs" type="number" min="0" step="1000" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white" value="<%= typeof cronConfig?.healthStaleMs === 'number' ? cronConfig.healthStaleMs : 0 %>" <%= settingsEditable ? '' : 'disabled' %> />
-      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">If &gt; 0, <span class="font-mono">/cron/health</span> becomes unhealthy when no cron activity occurs within this window.</p>
+      <label class="field-label" for="cronStale">Health stale window (ms)</label>
+      <input id="cronStale" name="healthStaleMs" type="number" min="0" step="1000" class="field" value="<%= typeof cronConfig?.healthStaleMs === 'number' ? cronConfig.healthStaleMs : 0 %>" <%= settingsEditable ? '' : 'disabled' %> />
+      <p class="field-help">Above 0, <span class="font-mono">/cron/health</span> reports unhealthy when the schedule has done nothing for this long.</p>
     </div>
 
-    <button type="submit" class="text-white bg-blue-700 hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800" <%= settingsEditable ? '' : 'disabled' %>>Save</button>
+    <button type="submit" class="btn btn-primary" <%= settingsEditable ? '' : 'disabled' %>>Save</button>
   </form>
 </section>
 
-<section class="mb-8">
-  <h2 class="text-xl font-semibold mb-2">Cron Health</h2>
-  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700">
-    <pre class="overflow-auto text-xs bg-gray-50 dark:bg-gray-900 p-3 rounded"><%= JSON.stringify(cronHealth, null, 2) %></pre>
+<% const health = cronHealth || {};
+   const hState = health.state || {};
+   const hBadge = statusBadge(health.status);
+   const problems = Array.isArray(health.problems) ? health.problems : [];
+   const yesNo = (v) => v ? 'Yes' : 'No';
+   const when = (v) => v ? formatDateTimeUK(v) : '—'; %>
+<section class="card" aria-labelledby="health-heading">
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <h2 id="health-heading" class="text-lg font-semibold text-gray-900 dark:text-white">Schedule health</h2>
+    <span class="badge badge-<%= hBadge.tone %> text-sm"><%= hBadge.label %></span>
   </div>
+  <% if (problems.length) { %>
+    <ul class="alert alert-warn list-disc space-y-1 pl-8">
+      <% problems.forEach((p) => { %><li><%= p %></li><% }) %>
+    </ul>
+  <% } %>
+  <dl class="divide-y divide-gray-100 text-sm dark:divide-gray-700/60">
+    <% const rows = [
+         ['Schedule on', yesNo(health.enabled)],
+         ['Schedule', health.enabled && health.schedule ? formatCronHuman(health.schedule) + ' (' + health.schedule + ')' : '—'],
+         ['Time zone', health.timezone || (health.enabled ? 'Server time' : '—')],
+         ['Next run', typeof cronNextRunAt !== 'undefined' && cronNextRunAt ? formatDateTimeUK(cronNextRunAt) : '—'],
+         ['Job running', health.enabled ? yesNo(hState.jobRunning) : '—'],
+         ['Scheduler started', when(hState.startedAt)],
+         ['Last tick', when(hState.lastTickAt)],
+         ['Last run started', when(hState.lastRunStartedAt)],
+         ['Last run finished', when(hState.lastRunFinishedAt)],
+         ['Last run result', hState.lastRunStatus ? statusBadge(hState.lastRunStatus).label : '—'],
+       ]; %>
+    <% rows.forEach(([label, value]) => { %>
+      <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2">
+        <dt class="text-gray-500 dark:text-gray-400"><%= label %></dt>
+        <dd class="text-right font-medium text-gray-900 dark:text-gray-100"><%= value %></dd>
+      </div>
+    <% }) %>
+    <% if (hState.lastRunError) { %>
+      <div class="py-2">
+        <dt class="text-gray-500 dark:text-gray-400">Last run error</dt>
+        <dd class="mt-1 text-red-700 dark:text-red-400"><%= hState.lastRunError %></dd>
+      </div>
+    <% } %>
+  </dl>
+  <details class="mt-4">
+    <summary class="details-toggle">Raw health data (as <span class="font-mono">/cron/health</span> returns it)</summary>
+    <pre class="code-block"><%= JSON.stringify(cronHealth, null, 2) %></pre>
+  </details>
 </section>
+</div>
