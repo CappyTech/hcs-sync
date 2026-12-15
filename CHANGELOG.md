@@ -2,6 +2,11 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.24.2] - 2026-12-15
+
+### Fixed
+- **Run pages no longer scroll sideways.** The before/after values under "Field changes" were inline boxes, so their width limit did nothing and a long value stretched the whole page. They now wrap inside their column (scrolling down if very tall), the field-changes table scrolls inside its own card if it is still too wide, and long log messages wrap.
+
 ## [0.24.1] - 2026-12-15
 
 ### Changed

@@ -120,7 +120,7 @@
             <td><span class="badge badge-<%= statusBadge(l.level).tone %>"><%= statusBadge(l.level).label %></span></td>
             <td><span class="font-mono text-xs"><%= l.stage || '—' %></span></td>
             <td>
-              <div><%= l.message %></div>
+              <div class="break-words"><%= l.message %></div>
               <% if (l.meta) { %>
                 <details class="mt-1">
                   <summary class="details-toggle">Details</summary>
@@ -267,7 +267,7 @@
           </div>
         </div>
         <% if (entry.action === 'update' && entry.changes && entry.changes.length > 0) { %>
-          <div class="p-3">
+          <div class="overflow-x-auto p-3">
             <table class="data-table text-xs">
               <thead>
                 <tr>
@@ -280,8 +280,8 @@
                 <% entry.changes.forEach(ch => { %>
                   <tr>
                     <td class="font-mono whitespace-nowrap"><%= ch.path %></td>
-                    <td><pre class="inline bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 px-1 rounded text-xs overflow-auto max-w-xs"><%= typeof ch.before === 'object' ? JSON.stringify(ch.before, null, 2) : String(ch.before ?? '—') %></pre></td>
-                    <td><pre class="inline bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 px-1 rounded text-xs overflow-auto max-w-xs"><%= typeof ch.after === 'object' ? JSON.stringify(ch.after, null, 2) : String(ch.after ?? '—') %></pre></td>
+                    <td><pre class="block max-h-48 whitespace-pre-wrap break-all bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 px-1 rounded text-xs overflow-auto"><%= typeof ch.before === 'object' ? JSON.stringify(ch.before, null, 2) : String(ch.before ?? '—') %></pre></td>
+                    <td><pre class="block max-h-48 whitespace-pre-wrap break-all bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 px-1 rounded text-xs overflow-auto"><%= typeof ch.after === 'object' ? JSON.stringify(ch.after, null, 2) : String(ch.after ?? '—') %></pre></td>
                   </tr>
                 <% }) %>
               </tbody>
