@@ -166,9 +166,13 @@
       }
     });
     const statusEl = document.getElementById('status-badge');
-    if (statusEl) statusEl.textContent = s.isRunning ? 'Running' : (s.stage === 'failed' ? 'Failed' : 'Idle');
+    if (statusEl) {
+      const state = s.isRunning ? ['Running', 'info'] : (s.stage === 'failed' ? ['Failed', 'bad'] : ['Idle', 'muted']);
+      statusEl.textContent = state[0];
+      statusEl.className = 'badge badge-' + state[1] + ' text-sm';
+    }
     const lastRunEl = document.getElementById('last-run');
-    if (lastRunEl) lastRunEl.textContent = s.lastRun ? new Date(s.lastRun).toLocaleString() : 'Never';
+    if (lastRunEl) lastRunEl.textContent = s.lastRun ? new Date(s.lastRun).toLocaleString('en-GB') : 'never';
   }
 
   // Polling cadence. A failed poll backs off up to POLL_MAX_MS rather than

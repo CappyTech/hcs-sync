@@ -61,42 +61,43 @@
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100 min-h-screen flex flex-col">
 
   <% if (isAuthenticated) { %>
-    <!-- Top Nav -->
-    <nav class="fixed top-0 w-full bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-700 shadow-sm z-50 print:hidden">
-      <div class="max-w-7xl mx-auto flex items-center justify-center gap-1 sm:gap-2 px-2 py-2 overflow-x-auto">
-        <% const _navCls = (href) => navActive(href)
-             ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 font-medium'
-             : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400'; %>
-        <a href="/" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs transition <%= _navCls('/') %>">
-          <i class="bi bi-house text-base"></i>
-          <span class="hidden sm:inline">Dashboard</span>
+    <!-- Top nav: name on the left, pages in the middle, theme + log out on the right.
+         On phones the pages drop to their own scrollable row under the name. -->
+    <header class="sticky top-0 z-50 w-full border-b border-gray-200 bg-white/90 backdrop-blur-md dark:border-gray-700 dark:bg-gray-800/90 print:hidden">
+      <nav class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:px-6 lg:px-8" aria-label="Main navigation">
+        <a href="/" class="mr-auto inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-gray-900 hover:text-green-700 dark:text-gray-100 dark:hover:text-green-400 md:mr-0">
+          <i class="bi bi-arrow-repeat text-lg text-green-600 dark:text-green-400" aria-hidden="true"></i>
+          <span class="truncate"><%= locals.syncLabel %></span>
         </a>
-        <a href="/history" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs transition <%= _navCls('/history') %>">
-          <i class="bi bi-clock-history text-base"></i>
-          <span class="hidden sm:inline">History</span>
-        </a>
-        <a href="/logs" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs transition <%= _navCls('/logs') %>">
-          <i class="bi bi-journal-text text-base"></i>
-          <span class="hidden sm:inline">Logs</span>
-        </a>
-        <a href="/settings" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs transition <%= _navCls('/settings') %>">
-          <i class="bi bi-gear text-base"></i>
-          <span class="hidden sm:inline">Settings</span>
-        </a>
-        <a href="/debug" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs transition <%= _navCls('/debug') %>">
-          <i class="bi bi-bug text-base"></i>
-          <span class="hidden sm:inline">Debug</span>
-        </a>
-        <a href="/logout" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs transition text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400">
-          <i class="bi bi-box-arrow-right text-base"></i>
-          <span class="hidden sm:inline">Logout</span>
-        </a>
-        <button id="theme-toggle" class="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer">
-          <i id="theme-icon" class="bi bi-moon-stars fs-5"></i>
-          <span class="hidden sm:inline">Theme</span>
-        </button>
-      </div>
-    </nav>
+        <div class="order-last -mx-1 flex w-full items-center gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto md:flex-1">
+          <% const _navItems = [
+               ['/', 'bi-speedometer2', 'Dashboard'],
+               ['/history', 'bi-clock-history', 'History'],
+               ['/logs', 'bi-journal-text', 'Logs'],
+               ['/settings', 'bi-gear', 'Settings'],
+               ['/debug', 'bi-bug', 'Debug'],
+             ];
+             const _navCls = (href) => navActive(href)
+               ? 'bg-green-50 text-green-800 dark:bg-green-900/30 dark:text-green-300'
+               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white'; %>
+          <% _navItems.forEach(([href, icon, label]) => { %>
+          <a href="<%= href %>" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition <%= _navCls(href) %>" <%- navActive(href) ? 'aria-current="page"' : '' %>>
+            <i class="bi <%= icon %>" aria-hidden="true"></i><span><%= label %></span>
+          </a>
+          <% }) %>
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+          <button id="theme-toggle" type="button" aria-label="Switch light or dark theme" title="Switch light or dark theme" class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white">
+            <i id="theme-icon" class="bi bi-moon-stars text-base" aria-hidden="true"></i>
+            <span class="hidden lg:inline">Theme</span>
+          </button>
+          <a href="/logout" class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white">
+            <i class="bi bi-box-arrow-right text-base" aria-hidden="true"></i>
+            <span>Log out</span>
+          </a>
+        </div>
+      </nav>
+    </header>
   <% } %>
 
   <% if (!isAuthenticated) { %>
@@ -109,7 +110,7 @@
         </a>
         <div class="flex items-center gap-1 sm:gap-2 shrink-0">
           <button id="theme-toggle" type="button" aria-label="Toggle light or dark theme" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-green-600 dark:hover:text-green-400 transition cursor-pointer">
-            <i id="theme-icon" class="bi bi-moon-stars fs-5" aria-hidden="true"></i>
+            <i id="theme-icon" class="bi bi-moon-stars text-base" aria-hidden="true"></i>
             <span class="hidden sm:inline">Theme</span>
           </button>
         </div>
@@ -117,7 +118,7 @@
     </header>
   <% } %>
 
-  <main id="main-content" class="flex-grow w-full <%= isAuthenticated ? 'pt-16' : 'pt-6' %> pb-6 px-4 sm:px-6 lg:px-8">
+  <main id="main-content" class="flex-grow w-full max-w-7xl mx-auto pt-6 pb-10 px-4 sm:px-6 lg:px-8">
     <%- include('./partials/successAlert.ejs') %>
     <%- include('./partials/errorAlert.ejs') %>
     <%- include(content, locals) %>

@@ -1,190 +1,160 @@
+<%
+  const cronEnabled = Boolean(cronConfig?.enabled);
+  const runDisabled = Boolean(isRunning || cronEnabled);
+  const dedupDisabled = Boolean(isRunning);
+  const cronStatus = cronHealth?.status || 'unknown';
+  const cronBadge = statusBadge(cronStatus);
+  const cronErr = cronHealth?.state?.lastRunError || null;
+  const cronProblems = Array.isArray(cronHealth?.problems) ? cronHealth.problems : [];
+  const lastCronFinished = cronHealth?.state?.lastRunFinishedAt || null;
+  const statusKey = isRunning ? 'running' : (lastError ? 'failed' : 'idle');
+  const statusInfo = statusBadge(statusKey);
+%>
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-lead">KashFlow and Staffology data copied into the HCS database.</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <button type="button" <%- runDisabled ? 'disabled aria-disabled="true"' : '' %> data-modal-open="run-modal" class="btn btn-primary">
+      <i class="bi bi-play-fill" aria-hidden="true"></i> Run sync
+    </button>
+    <button type="button" <%- dedupDisabled ? 'disabled aria-disabled="true"' : '' %> data-modal-open="dedup-modal" class="btn btn-danger">
+      <i class="bi bi-trash3" aria-hidden="true"></i> Remove duplicates
+    </button>
+  </div>
+</div>
+
 <% if (lastError) { %>
-<div class="p-4 mb-4 text-sm text-red-800 rounded-lg bg-red-50 dark:bg-gray-800 dark:text-red-400" role="alert">
-  <span class="font-medium">Error:</span> <%= lastError %>
+<div class="alert alert-bad" role="alert">
+  <span class="font-medium">Last sync failed:</span> <%= lastError %>
 </div>
 <% } %>
 <% if (typeof dedupResult !== 'undefined' && dedupResult) { %>
-<div class="p-4 mb-4 text-sm text-amber-800 rounded-lg bg-amber-50 dark:bg-gray-800 dark:text-amber-400" role="alert">
-  <span class="font-medium">Dedup completed:</span>
+<div class="alert alert-ok" role="alert">
+  <span class="font-medium">Duplicates removed:</span>
   <%= dedupResult.totalGroups %> duplicate group<%= dedupResult.totalGroups !== 1 ? 's' : '' %>,
   <%= dedupResult.totalDeleted %> document<%= dedupResult.totalDeleted !== 1 ? 's' : '' %> deleted,
-  <%= dedupResult.totalBackfilled %> UUID<%= dedupResult.totalBackfilled !== 1 ? 's' : '' %> backfilled.
+  <%= dedupResult.totalBackfilled %> UUID<%= dedupResult.totalBackfilled !== 1 ? 's' : '' %> filled in.
 </div>
 <% } %>
-<section class="mb-6">
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow sm:p-6 dark:bg-gray-800 dark:border-gray-700">
-      <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Status</span>
-      <div class="mt-2">
-        <span id="status-badge" class="inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10"><%= isRunning ? 'Running' : 'Idle' %></span>
-      </div>
+<% if (cronEnabled) { %>
+<p class="mb-4 text-xs text-gray-500 dark:text-gray-400">
+  <i class="bi bi-info-circle" aria-hidden="true"></i>
+  Manual runs are off while the schedule is on. Change this in <a class="link" href="/settings">Settings</a>.
+</p>
+<% } %>
+
+<section class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Sync status">
+  <div class="card">
+    <div class="card-label">KashFlow sync</div>
+    <div class="card-value flex items-center gap-2">
+      <span id="status-badge" class="badge badge-<%= statusInfo.tone %> text-sm"><%= statusInfo.label %></span>
     </div>
-    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow sm:p-6 dark:bg-gray-800 dark:border-gray-700">
-      <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Last Run</span>
-      <p id="last-run" class="mt-2 text-gray-900 dark:text-white"><%= lastRun ? formatDateTimeUK(lastRun) : 'Never' %></p>
-      <% if (!lastRun) { %>
-        <% const cronEnabled = Boolean(cronConfig?.enabled); %>
-        <% if (cronEnabled) { %>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Cron is enabled.
-            <% if (cronNextRunAt) { %>
-              Next run: <span class="font-medium text-gray-700 dark:text-gray-200"><%= formatDateTimeUK(cronNextRunAt) %></span>.
-            <% } else if (cronConfig?.schedule) { %>
-              Next run time is based on: <span class="font-medium text-gray-700 dark:text-gray-200"><%= cronConfig.schedule %></span>.
-            <% } %>
-          </p>
-        <% } else { %>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Cron is disabled. Press <span class="font-medium text-gray-700 dark:text-gray-200">Run Sync</span> to start the first run.</p>
-        <% } %>
-      <% } %>
+    <div class="card-note">Last finished <span id="last-run" class="font-medium text-gray-700 dark:text-gray-200"><%= lastRun ? formatDateTimeUK(lastRun) : 'never' %></span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Next run</div>
+    <div class="card-value"><%= cronEnabled && cronNextRunAt ? formatDateTimeUK(cronNextRunAt) : (cronEnabled ? '—' : 'Not scheduled') %></div>
+    <div class="card-note"><%= cronEnabled ? formatCronHuman(cronConfig?.schedule) : 'Schedule is off — runs only when started here.' %></div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Schedule health</div>
+    <div class="card-value"><span class="badge badge-<%= cronBadge.tone %> text-sm"><%= cronBadge.label %></span></div>
+    <div class="card-note">
+      <% if (cronErr) { %><span class="text-red-700 dark:text-red-400"><%= cronErr %></span>
+      <% } else if (cronProblems.length) { %><%= cronProblems.join('; ') %>
+      <% } else if (lastCronFinished) { %>Last scheduled run <%= formatDateTimeUK(lastCronFinished) %>
+      <% } else { %>No scheduled run yet<% } %>
     </div>
-    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow sm:p-6 dark:bg-gray-800 dark:border-gray-700">
-      <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Actions</span>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <% const runDisabled = Boolean(isRunning || cronConfig?.enabled); %>
-        <button
-          type="button"
-          <%= runDisabled ? 'disabled aria-disabled="true"' : '' %>
-          data-modal-open="run-modal"
-          class="text-white font-medium rounded-lg text-sm px-5 py-2.5 text-center focus:ring-4 focus:outline-none <%= runDisabled ? 'bg-gray-400 cursor-not-allowed opacity-60 dark:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800' %>"
-        >Run Sync</button>
-        <% const dedupDisabled = Boolean(isRunning); %>
-        <button
-          type="button"
-          <%= dedupDisabled ? 'disabled aria-disabled="true"' : '' %>
-          data-modal-open="dedup-modal"
-          class="text-white font-medium rounded-lg text-sm px-5 py-2.5 text-center focus:ring-4 focus:outline-none <%= dedupDisabled ? 'bg-gray-400 cursor-not-allowed opacity-60 dark:bg-gray-600' : 'bg-amber-600 hover:bg-amber-700 focus:ring-amber-300 dark:bg-amber-500 dark:hover:bg-amber-600 dark:focus:ring-amber-800' %>"
-        >Dedup &amp; UUID Backfill</button>
-        <% if (cronConfig?.enabled) { %>
-          <p class="mt-2 text-xs text-gray-500 dark:text-gray-400 w-full">Manual runs are disabled while cron is enabled. Manage this in <a class="text-blue-600 hover:underline" href="/settings">Settings</a>.</p>
-        <% } %>
-      </div>
-    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Schedule</div>
+    <div class="card-value font-mono text-base"><%= cronConfig?.schedule || '—' %></div>
+    <div class="card-note"><%= cronConfig?.timezone || 'Server time' %> · <%= (cronConfig?.source || 'env') === 'env' ? 'from environment' : 'set in Settings' %> · <a class="link" href="/settings">Change</a></div>
   </div>
 </section>
 
 <% if (typeof staffology !== 'undefined' && staffology) { %>
-<section class="mb-6">
-  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow sm:p-6 dark:bg-gray-800 dark:border-gray-700">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Staffology payroll</span>
-      <% if (staffology.configured) { %>
-        <form method="post" action="/staffology/run" class="inline">
-          <% if (csrfToken) { %><input type="hidden" name="_csrf" value="<%= csrfToken %>" /><% } %>
-          <button type="submit" <%= staffology.isRunning ? 'disabled aria-disabled="true"' : '' %>
-            class="text-white font-medium rounded-lg text-sm px-5 py-2.5 text-center focus:ring-4 focus:outline-none <%= staffology.isRunning ? 'bg-gray-400 cursor-not-allowed opacity-60 dark:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800' %>"
-          ><%= staffology.isRunning ? 'Syncing…' : 'Sync Staffology now' %></button>
-        </form>
+<section class="card mb-6" aria-labelledby="staffology-heading">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 id="staffology-heading" class="text-base font-semibold text-gray-900 dark:text-white">Staffology payroll</h2>
+      <% if (!staffology.configured || staffology.notConfigured) { %>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Not set up. Add the Staffology API key in hcs-app under <span class="font-medium text-gray-700 dark:text-gray-200">Settings → Connections → Staffology</span> to copy employees and pay runs (read-only) after each KashFlow run.</p>
+      <% } else { %>
+        <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">Last run <span class="font-medium"><%= staffology.lastRunAt ? formatDateTimeUK(staffology.lastRunAt) : 'never' %></span></p>
       <% } %>
     </div>
-    <% if (!staffology.configured || staffology.notConfigured) { %>
-      <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Not configured. Add the Staffology API key in hcs-app under <span class="font-medium text-gray-700 dark:text-gray-200">Settings → Connections → Staffology</span> to sync employees and pay runs (read-only) after each KashFlow run.</p>
-    <% } else { %>
-      <p class="mt-2 text-gray-900 dark:text-white">Last run: <%= staffology.lastRunAt ? formatDateTimeUK(staffology.lastRunAt) : 'Never' %></p>
-      <% if (staffology.settingsSource) { %>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Key from <%= staffology.settingsSource === 'env' ? 'this service’s environment (STAFFOLOGY_API_KEY)' : 'hcs-app settings' %></p>
-      <% } %>
-      <% const r = staffology.lastResult; %>
-      <% if (r) { %>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Employees <%= r.employees.fetched %> ·
-          pay runs fetched <%= r.payRuns.fetched %> of <%= r.payRuns.listed %> (<%= r.payRuns.skippedClosed %> closed, skipped) ·
-          entries <%= r.entries.fetched %> (<%= r.entries.upserted %> new, <%= r.entries.modified %> changed)
-        </p>
-      <% } %>
-      <% if (staffology.lastError) { %>
-        <p class="mt-1 text-sm text-red-600 dark:text-red-400"><%= staffology.lastError %></p>
-      <% } %>
+    <% if (staffology.configured) { %>
+      <form method="post" action="/staffology/run" class="shrink-0">
+        <% if (csrfToken) { %><input type="hidden" name="_csrf" value="<%= csrfToken %>" /><% } %>
+        <button type="submit" <%- staffology.isRunning ? 'disabled aria-disabled="true"' : '' %> class="btn btn-plain">
+          <i class="bi bi-arrow-repeat" aria-hidden="true"></i> <%= staffology.isRunning ? 'Syncing…' : 'Sync Staffology now' %>
+        </button>
+      </form>
     <% } %>
   </div>
+  <% if (staffology.configured && !staffology.notConfigured) { %>
+    <% const r = staffology.lastResult; %>
+    <% if (r) { %>
+      <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div><dt class="card-label">Employees</dt><dd class="mt-0.5 font-medium tabular-nums"><%= r.employees.fetched %></dd></div>
+        <div><dt class="card-label">Pay runs read</dt><dd class="mt-0.5 font-medium tabular-nums"><%= r.payRuns.fetched %> of <%= r.payRuns.listed %></dd></div>
+        <div><dt class="card-label">Closed, skipped</dt><dd class="mt-0.5 font-medium tabular-nums"><%= r.payRuns.skippedClosed %></dd></div>
+        <div><dt class="card-label">Pay lines</dt><dd class="mt-0.5 font-medium tabular-nums"><%= r.entries.fetched %> <span class="text-xs font-normal text-gray-500 dark:text-gray-400">(<%= r.entries.upserted %> new, <%= r.entries.modified %> changed)</span></dd></div>
+      </dl>
+    <% } %>
+    <% if (staffology.settingsSource) { %>
+      <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Key from <%= staffology.settingsSource === 'env' ? 'this service’s environment (STAFFOLOGY_API_KEY)' : 'hcs-app settings' %></p>
+    <% } %>
+    <% if (staffology.lastError) { %>
+      <p class="mt-2 text-sm text-red-700 dark:text-red-400"><%= staffology.lastError %></p>
+    <% } %>
+  <% } %>
 </section>
 <% } %>
 
-<section class="mb-6">
-  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow sm:p-6 dark:bg-gray-800 dark:border-gray-700">
-    <div class="flex items-center justify-between">
-      <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Cron</span>
-      <% const cronEnabled = Boolean(cronConfig?.enabled); %>
-      <span class="px-2 py-1 rounded text-xs <%= cronEnabled ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' %>"><%= cronEnabled ? 'Enabled' : 'Disabled' %></span>
-    </div>
-
-    <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-      <div>
-        <div class="text-xs text-gray-500 dark:text-gray-400">Schedule</div>
-        <div class="mt-1 text-gray-900 dark:text-white"><%= cronConfig?.schedule ? formatCronHuman(cronConfig.schedule) : '—' %></div>
-        <div class="mt-1 font-mono text-xs text-gray-500 dark:text-gray-400"><%= cronConfig?.schedule || '—' %></div>
-      </div>
-      <div>
-        <div class="text-xs text-gray-500 dark:text-gray-400">Timezone</div>
-        <div class="mt-1 font-mono text-xs text-gray-900 dark:text-white"><%= cronConfig?.timezone || '—' %></div>
-      </div>
-      <div>
-        <div class="text-xs text-gray-500 dark:text-gray-400">Next Run</div>
-        <div class="mt-1 text-gray-900 dark:text-white">
-          <% if (cronEnabled && cronNextRunAt) { %>
-            <%= formatDateTimeUK(cronNextRunAt) %>
-          <% } else { %>
-            —
-          <% } %>
-        </div>
-      </div>
-      <div>
-        <div class="text-xs text-gray-500 dark:text-gray-400">Last Cron Run</div>
-        <div class="mt-1 text-gray-900 dark:text-white">
-          <% const lastCronFinished = cronHealth?.state?.lastRunFinishedAt || null; %>
-          <% if (lastCronFinished) { %>
-            <%= formatDateTimeUK(lastCronFinished) %>
-          <% } else { %>
-            —
-          <% } %>
-        </div>
-      </div>
-    </div>
-
-    <% const cronStatus = cronHealth?.status || 'unknown'; %>
-    <% const cronErr = cronHealth?.state?.lastRunError || null; %>
-    <div class="mt-3 text-xs text-gray-500 dark:text-gray-400">
-      Health: <span class="font-mono"><%= cronStatus %></span>
-      <% if (cronErr) { %>
-        <span class="ml-2 text-red-700 dark:text-red-400">— <%= cronErr %></span>
-      <% } %>
-      <span class="ml-2">(<span class="font-mono"><%= cronConfig?.source || 'env' %></span>)</span>
-      <a class="ml-2 text-blue-600 hover:underline" href="/settings">Edit</a>
-    </div>
-  </div>
-</section>
-
-<section class="mt-4 space-y-4">
+<section class="card mb-6" aria-labelledby="progress-heading">
+  <h2 id="progress-heading" class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Main collections</h2>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
   <% const resources = ['customers','suppliers','projects','nominals','invoices','quotes','purchases']; %>
-  <% const colorMap = { customers: 'blue', suppliers: 'green', projects: 'purple', nominals: 'amber', invoices: 'sky', quotes: 'pink', purchases: 'indigo' }; %>
   <% resources.forEach(function(name){ %>
     <div>
-      <div class="flex items-center justify-between mb-1">
-        <span class="text-sm font-medium text-gray-700 dark:text-gray-200"><%= name.charAt(0).toUpperCase() + name.slice(1) %></span>
-        <span id="text-<%= name %>" class="text-xs text-gray-500 dark:text-gray-400"><% if (!isRunning && counts && typeof counts[name] !== 'undefined') { %><%= counts[name] %> (100%)<% } else { %>0/0 (0%)<% } %></span>
+      <div class="mb-1 flex items-center justify-between">
+        <span class="text-sm font-medium text-gray-700 dark:text-gray-200"><%= labelFor(name) %></span>
+        <span id="text-<%= name %>" class="text-xs tabular-nums text-gray-500 dark:text-gray-400"><% if (!isRunning && counts && typeof counts[name] !== 'undefined') { %><%= counts[name] %> (100%)<% } else { %>0/0 (0%)<% } %></span>
       </div>
-      <div class="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700 overflow-hidden" aria-label="<%= name %> progress">
-        <div id="bar-<%= name %>" class="h-2.5 rounded-full <%= 'bg-' + (colorMap[name] || 'blue') + '-600' %>" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+      <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700" aria-label="<%= labelFor(name) %> progress">
+        <div id="bar-<%= name %>" class="h-2 rounded-full bg-green-600 dark:bg-green-500" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
       </div>
     </div>
   <% }) %>
+  </div>
 </section>
 
 <% if (counts) { %>
-<section class="mt-6">
-  <div class="relative overflow-x-auto shadow-md sm:rounded-lg">
-    <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
-      <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+<% const rows = countRows(counts); %>
+<section aria-labelledby="counts-heading">
+  <h2 id="counts-heading" class="section-title">Records held after the last run</h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
         <tr>
-          <th scope="col" class="px-6 py-3">Resource</th>
-          <th scope="col" class="px-6 py-3">Count</th>
+          <th scope="col">Collection</th>
+          <th scope="col" class="num">Records</th>
+          <th scope="col" class="num">Removed in KashFlow</th>
         </tr>
       </thead>
       <tbody>
-        <% Object.entries(counts).forEach(([key, value]) => { %>
-        <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700">
-          <th scope="row" class="px-6 py-4 font-medium text-gray-900 whitespace-nowrap dark:text-white"><%= key %></th>
-          <td class="px-6 py-4"><%= value %></td>
+        <% rows.forEach((row) => { %>
+        <tr>
+          <th scope="row"><%= row.label %><% if (row.fetched !== null) { %> <span class="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400">(<%= row.fetched %> fetched)</span><% } %></th>
+          <td class="num"><%= row.count %></td>
+          <td class="num <%= row.removed ? '' : 'text-gray-400 dark:text-gray-500' %>"><%= row.removed === null ? '—' : row.removed %></td>
         </tr>
         <% }) %>
       </tbody>
@@ -196,7 +166,7 @@
 <!-- Run confirmation modal -->
 <div id="run-modal" tabindex="-1" aria-hidden="true" class="hidden overflow-y-auto overflow-x-hidden fixed top-0 right-0 left-0 z-50 justify-center items-center w-full md:inset-0 h-[calc(100%-1rem)] max-h-full">
   <div class="relative p-4 w-full max-w-md max-h-full">
-    <div class="relative bg-white rounded-lg shadow dark:bg-gray-700">
+    <div class="relative bg-white rounded-xl shadow border border-gray-200 dark:bg-gray-800 dark:border-gray-700">
       <button type="button" class="absolute top-3 right-2.5 text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm w-8 h-8 ml-auto inline-flex justify-center items-center dark:hover:bg-gray-800 dark:hover:text-white" data-modal-close="run-modal">
         <svg class="w-3 h-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 14 14">
           <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/>
@@ -207,12 +177,12 @@
         <svg class="mx-auto mb-4 text-gray-400 w-12 h-12 dark:text-gray-200" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 20">
           <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11v3m-1 4h2a7 7 0 0 0 7-7V7a7 7 0 0 0-14 0v4a7 7 0 0 0 7 7Z"/>
         </svg>
-        <h3 class="mb-5 text-lg font-normal text-gray-500 dark:text-gray-400">Run the sync now?</h3>
+        <h3 class="mb-5 text-lg font-medium text-gray-900 dark:text-white">Run the KashFlow sync now?</h3>
         <form method="post" action="/run" class="inline">
           <% if (csrfToken) { %><input type="hidden" name="_csrf" value="<%= csrfToken %>" /><% } %>
-          <button type="submit" class="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm inline-flex items-center px-5 py-2.5 text-center mr-2 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus:ring-blue-800">Confirm</button>
+          <button type="submit" class="btn btn-primary mr-2">Run sync</button>
         </form>
-        <button data-modal-close="run-modal" type="button" class="text-gray-500 bg-white hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-blue-300 rounded-lg border border-gray-200 text-sm font-medium px-5 py-2.5 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-500 dark:hover:text-white dark:hover:bg-gray-600">Cancel</button>
+        <button data-modal-close="run-modal" type="button" class="btn btn-plain">Cancel</button>
       </div>
     </div>
   </div>
@@ -221,7 +191,7 @@
 <!-- Dedup confirmation modal -->
 <div id="dedup-modal" tabindex="-1" aria-hidden="true" class="hidden overflow-y-auto overflow-x-hidden fixed top-0 right-0 left-0 z-50 justify-center items-center w-full md:inset-0 h-[calc(100%-1rem)] max-h-full">
   <div class="relative p-4 w-full max-w-md max-h-full">
-    <div class="relative bg-white rounded-lg shadow dark:bg-gray-700">
+    <div class="relative bg-white rounded-xl shadow border border-gray-200 dark:bg-gray-800 dark:border-gray-700">
       <button type="button" class="absolute top-3 right-2.5 text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm w-8 h-8 ml-auto inline-flex justify-center items-center dark:hover:bg-gray-800 dark:hover:text-white" data-modal-close="dedup-modal">
         <svg class="w-3 h-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 14 14">
           <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/>
@@ -229,16 +199,16 @@
         <span class="sr-only">Close modal</span>
       </button>
       <div class="p-4 md:p-5 text-center">
-        <svg class="mx-auto mb-4 text-amber-400 w-12 h-12 dark:text-amber-300" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 20">
+        <svg class="mx-auto mb-4 text-red-500 w-12 h-12 dark:text-red-400" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 20">
           <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11V6m0 8h.01M19 10a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>
         </svg>
-        <h3 class="mb-2 text-lg font-normal text-gray-500 dark:text-gray-400">Run deduplication &amp; UUID backfill?</h3>
+        <h3 class="mb-2 text-lg font-medium text-gray-900 dark:text-white">Remove duplicates and fill in missing UUIDs?</h3>
         <p class="mb-5 text-sm text-gray-500 dark:text-gray-400">This will remove duplicate documents (keeping the oldest with a UUID) and assign UUIDs to any documents missing one. This action cannot be undone.</p>
         <form method="post" action="/dedup" class="inline">
           <% if (csrfToken) { %><input type="hidden" name="_csrf" value="<%= csrfToken %>" /><% } %>
-          <button type="submit" class="text-white bg-amber-600 hover:bg-amber-700 focus:ring-4 focus:outline-none focus:ring-amber-300 font-medium rounded-lg text-sm inline-flex items-center px-5 py-2.5 text-center mr-2 dark:bg-amber-500 dark:hover:bg-amber-600 dark:focus:ring-amber-800">Run Dedup</button>
+          <button type="submit" class="btn btn-danger-solid mr-2">Remove duplicates</button>
         </form>
-        <button data-modal-close="dedup-modal" type="button" class="text-gray-500 bg-white hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-blue-300 rounded-lg border border-gray-200 text-sm font-medium px-5 py-2.5 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-500 dark:hover:text-white dark:hover:bg-gray-600">Cancel</button>
+        <button data-modal-close="dedup-modal" type="button" class="btn btn-plain">Cancel</button>
       </div>
     </div>
   </div>

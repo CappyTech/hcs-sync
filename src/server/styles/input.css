@@ -11,4 +11,81 @@
   }
 }
 
+/*
+ * Shared building blocks for every page. One rule for buttons, matching
+ * hcs-app: green for the main action, red for anything destructive, plain for
+ * the rest.
+ */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium transition focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .btn-primary {
+    @apply bg-green-600 text-white shadow-sm hover:bg-green-700 focus:ring-green-300 disabled:hover:bg-green-600 dark:focus:ring-green-800;
+  }
+  .btn-danger {
+    @apply border border-red-300 bg-white text-red-700 hover:bg-red-50 focus:ring-red-200 disabled:hover:bg-white dark:border-red-800 dark:bg-gray-800 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-red-900 dark:disabled:hover:bg-gray-800;
+  }
+  .btn-danger-solid {
+    @apply bg-red-600 text-white shadow-sm hover:bg-red-700 focus:ring-red-300 dark:focus:ring-red-900;
+  }
+  .btn-plain {
+    @apply border border-gray-300 bg-white text-gray-800 hover:bg-gray-100 focus:ring-gray-200 disabled:hover:bg-white dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 dark:focus:ring-gray-700 dark:disabled:hover:bg-gray-800;
+  }
+
+  .card {
+    @apply rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-5;
+  }
+  .card-label {
+    @apply text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400;
+  }
+  .card-value {
+    @apply mt-1 text-lg font-semibold text-gray-900 dark:text-white;
+  }
+  .card-note {
+    @apply mt-1 text-xs text-gray-500 dark:text-gray-400;
+  }
+
+  .page-title { @apply text-2xl font-semibold text-gray-900 dark:text-white; }
+  .page-lead { @apply mt-1 text-sm text-gray-500 dark:text-gray-400; }
+  .section-title { @apply mb-3 text-lg font-semibold text-gray-900 dark:text-white; }
+
+  .link { @apply text-green-700 hover:underline dark:text-green-400; }
+
+  .badge {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset;
+  }
+  .badge-ok { @apply bg-green-50 text-green-800 ring-green-600/20 dark:bg-green-900/30 dark:text-green-300 dark:ring-green-500/30; }
+  .badge-warn { @apply bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-900/30 dark:text-amber-300 dark:ring-amber-500/30; }
+  .badge-bad { @apply bg-red-50 text-red-800 ring-red-600/20 dark:bg-red-900/30 dark:text-red-300 dark:ring-red-500/30; }
+  .badge-info { @apply bg-sky-50 text-sky-800 ring-sky-600/20 dark:bg-sky-900/30 dark:text-sky-300 dark:ring-sky-500/30; }
+  .badge-muted { @apply bg-gray-100 text-gray-700 ring-gray-500/20 dark:bg-gray-700/60 dark:text-gray-300 dark:ring-gray-500/30; }
+
+  .alert { @apply mb-4 rounded-lg border p-4 text-sm; }
+  .alert-ok { @apply border-green-200 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300; }
+  .alert-warn { @apply border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300; }
+  .alert-bad { @apply border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300; }
+
+  .table-wrap {
+    @apply relative overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800;
+  }
+  .data-table { @apply w-full text-left text-sm text-gray-700 dark:text-gray-300; }
+  .data-table thead { @apply border-b border-gray-200 bg-gray-50 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-400; }
+  .data-table th, .data-table td { @apply px-4 py-3 align-top; }
+  .data-table thead th { @apply font-medium; }
+  .data-table tbody tr { @apply border-b border-gray-100 last:border-0 dark:border-gray-700/60; }
+  .data-table tbody th { @apply font-medium text-gray-900 dark:text-white; }
+  .data-table .num { @apply text-right tabular-nums; }
+
+  .field-label { @apply mb-1 block text-sm font-medium text-gray-800 dark:text-gray-200; }
+  .field {
+    @apply block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-green-500 focus:ring-green-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white;
+  }
+  .field-help { @apply mt-1 text-xs text-gray-500 dark:text-gray-400; }
+
+  .details-toggle { @apply cursor-pointer select-none text-xs font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200; }
+  .code-block { @apply mt-2 max-h-64 overflow-auto rounded-lg bg-gray-50 p-3 font-mono text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-200; }
+}
+
 @import "flowbite";
