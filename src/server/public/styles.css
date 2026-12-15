@@ -2288,6 +2288,10 @@ select {
   height: 1px;
 }
 
+.max-h-48 {
+  max-height: 12rem;
+}
+
 .max-h-96 {
   max-height: 24rem;
 }
@@ -2570,6 +2574,10 @@ select {
 
 .whitespace-pre-wrap {
   white-space: pre-wrap;
+}
+
+.break-words {
+  overflow-wrap: break-word;
 }
 
 .break-all {

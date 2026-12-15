@@ -1,6 +1,6 @@
 {
   "name": "hcs-sync",
-  "version": "0.24.1",
+  "version": "0.24.2",
   "requiredSchemasVersion": "3.0.0",
   "description": "Backend-only KashFlow admin sync in Node.js",
   "type": "module",
