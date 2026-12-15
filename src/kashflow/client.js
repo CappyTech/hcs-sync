@@ -278,6 +278,11 @@ async function createClient() {
     vatRates: {
       list: () => http.get('/vat/settings/vatrates').then((r) => normalizeList(r.data)),
     },
+    // Names behind PaymentLines[].Method (KashFlow stores only the method's Id).
+    // `type` is a path segment the Swagger doesn't define; see shapes.js.
+    paymentMethods: {
+      list: (type) => http.get(`/paymentmethods/${encodeURIComponent(type)}`).then((r) => normalizeList(r.data)),
+    },
     bankAccounts: {
       // Include archived accounts so historical PaymentLines.AccountId always resolves
       list: (params = {}) => listInternal('/bankaccounts', { includeArchivedAccounts: true, ...params }),

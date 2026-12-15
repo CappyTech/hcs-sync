@@ -14,6 +14,8 @@ function firstKey(items, key) {
   return it ? it[key] : undefined;
 }
 
+export const PAYMENT_METHOD_TYPES = ['invoice', 'invoices', 'purchase', 'purchases', 'sales', 'customer', 'supplier', 'receipt', 'payment', '0', '1', '2', '3'];
+
 // Each entry: list fetch, and optionally a detail fetch keyed off the list.
 export const SHAPE_ENDPOINTS = {
   customers: {
@@ -223,6 +225,23 @@ export const SHAPE_ENDPOINTS = {
       return [];
     },
     listPath: '/purchases/bulk/payments/{number}',
+  },
+  // Payment methods: the names behind PaymentLines[].Method. The Swagger
+  // gives `/paymentmethods/{type}` without saying what `type` is, so try the
+  // likely values and keep each answer (or its HTTP status) keyed by type.
+  paymentMethods: {
+    list: async (kf) => {
+      const out = {};
+      for (const type of PAYMENT_METHOD_TYPES) {
+        try {
+          out[type] = await kf.paymentMethods.list(type);
+        } catch (err) {
+          out[type] = { status: err?.response?.status ?? null, message: String(err?.message || err).slice(0, 120) };
+        }
+      }
+      return out;
+    },
+    listPath: '/paymentmethods/{type}',
   },
   // Notes are scoped to an object, so there is no top-level collection. Sample
   // the first purchase that actually carries notes — most carry none, and an
