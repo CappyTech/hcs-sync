@@ -42,6 +42,7 @@ describe('synced-entity registry', () => {
       countries: 'countries',
       accountingPeriods: 'accountingperiods',
       vatReturns: 'vatreturns',
+      paymentMethods: 'paymentmethods',
     });
   });
 
@@ -63,9 +64,12 @@ describe('synced-entity registry', () => {
     expect(byKey.bankAccounts.keyFields).toEqual(['Id', 'Code']);
   });
 
-  it('scopes only the bank transaction key, to the feed account', () => {
+  it('scopes bank transactions to the feed account and payment methods to their list type', () => {
     const scoped = SYNCED_ENTITIES.filter((e) => e.scopeFields.length);
-    expect(scoped.map((e) => [e.summaryKey, e.scopeFields])).toEqual([['bankTransactions', ['AccountId']]]);
+    expect(scoped.map((e) => [e.summaryKey, e.scopeFields])).toEqual([
+      ['bankTransactions', ['AccountId']],
+      ['paymentMethods', ['Type']],
+    ]);
   });
 
   it('marks exactly the historical dedup collections, never a scoped one', () => {
@@ -136,14 +140,17 @@ describe('index plan', () => {
   });
 
   it('keys bank transactions on the (AccountId, Id) composite, not a bare Id', () => {
-    expect(plan.scopedUnique).toEqual([{ collectionName: 'banktransactions', fields: ['AccountId', 'Id'] }]);
+    expect(plan.scopedUnique).toEqual([
+      { collectionName: 'banktransactions', fields: ['AccountId', 'Id'] },
+      { collectionName: 'paymentmethods', fields: ['Type', 'Id'] },
+    ]);
     expect(names(plan.unique)).not.toContain('banktransactions.Id');
   });
 
   it('indexes fallback keys, lookup fields and the scoped bare key, non-uniquely', () => {
     expect(names(plan.secondary)).toEqual([
       'bankaccounts.Code', 'banktransactions.Id', 'countries.Code', 'currencies.Code',
-      'customers.Code', 'invoices.Number', 'journals.Number', 'nominals.Code', 'products.Code',
+      'customers.Code', 'invoices.Number', 'journals.Number', 'nominals.Code', 'paymentmethods.Id', 'products.Code',
       'projects.Number', 'purchaseorders.Number', 'purchases.Number', 'quotes.Number', 'suppliers.Code',
     ]);
   });
@@ -151,6 +158,7 @@ describe('index plan', () => {
   it('lets the legacy-index repair keep each collection\'s full key', () => {
     expect(plan.managedUniqueFields.banktransactions).toEqual(['AccountId', 'Id']);
     expect(plan.managedUniqueFields.bankreconciliations).toEqual(['ReconKey']);
-    expect(Object.keys(plan.managedUniqueFields)).toHaveLength(20);
+    expect(plan.managedUniqueFields.paymentmethods).toEqual(['Type', 'Id']);
+    expect(Object.keys(plan.managedUniqueFields)).toHaveLength(21);
   });
 });

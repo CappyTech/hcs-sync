@@ -5,7 +5,7 @@ import config from '../config.js';
 import progress from '../server/progress.js';
 import { connectMongoose, isMongooseEnabled } from '../db/mongoose.js';
 import { ensureKashflowIndexes } from '../db/mongo.js';
-import { Customer, Supplier, Invoice, Quote, Purchase, Project, Nominal, VATRate, BankAccount, BankTransaction, BankReconciliation } from '../server/models/kashflow.js';
+import { Customer, Supplier, Invoice, Quote, Purchase, Project, Nominal, VATRate, BankAccount, BankTransaction, BankReconciliation, PaymentMethod } from '../server/models/kashflow.js';
 import { buildUpsertUpdate, applyDetailSyncedAt, createBulkUpserter, sweepMissing, sweepMissingBankTransactions } from './upsert.js';
 import { describeEntity, LIST_ONLY_MODELS } from './entities.js';
 import { upsertBankLines, waitForBankPull } from './bankLines.js';
@@ -271,7 +271,7 @@ async function fetchLists(kf, failedFetches) {
     customers, suppliers, projects, nominals, vatRates, bankAccounts,
     journals, products, purchaseOrders, quoteCategories,
     purchaseOrderCategories, currencies, countries,
-    accountingPeriods, vatReturns,
+    accountingPeriods, vatReturns, paymentMethods,
   ] = await Promise.all([
     customersListed,
     kf.suppliers.listAll({ perpage: 200 }),
@@ -291,15 +291,31 @@ async function fetchLists(kf, failedFetches) {
     listOrEmpty('countries', 'countries', kf.countries.list()),
     listOrEmpty('accountingPeriods', 'accounting periods', kf.accountingPeriods.list()),
     listOrEmpty('vatReturns', 'VAT returns', kf.vatReturns.list()),
+    listPaymentMethods(kf, listOrEmpty),
   ]);
 
   const lists = {
     customers, suppliers, projects, nominals, vatRates, bankAccounts,
     journals, products, purchaseOrders, quoteCategories,
     purchaseOrderCategories, currencies, countries,
-    accountingPeriods, vatReturns,
+    accountingPeriods, vatReturns, paymentMethods,
   };
   return { lists, projectListing };
+}
+
+export const PAYMENT_METHOD_TYPES = ['invoice', 'purchase'];
+
+/**
+ * Both payment-method lists, each row tagged with the Type it came from.
+ * KashFlow keeps separate lists for sales and purchase payments.
+ */
+async function listPaymentMethods(kf, listOrEmpty) {
+  const perType = await Promise.all(PAYMENT_METHOD_TYPES.map((type) =>
+    listOrEmpty('paymentMethods', `${type} payment methods`, Promise.resolve().then(() => kf.paymentMethods.list(type)))
+      .then((rows) => (rows || [])
+        .filter((row) => typeof row === 'object' && row != null)
+        .map((row) => ({ ...row, Type: type })))));
+  return perType.flat();
 }
 
 /**
@@ -359,6 +375,12 @@ async function upsertListPhase(ctx, lists) {
     upsertSimpleList(ctx, { model: Nominal, rows: lists.nominals, pickKey: pickIdOrCode, label: 'nominals list' }),
     upsertSimpleList(ctx, { model: VATRate, rows: vatRateRows }),
     upsertSimpleList(ctx, { model: BankAccount, rows: lists.bankAccounts, pickKey: pickIdOrCode }),
+    ...PAYMENT_METHOD_TYPES.map((type) => upsertSimpleList(ctx, {
+      model: PaymentMethod,
+      rows: (lists.paymentMethods || []).filter((row) => row.Type === type),
+      scope: { Type: type },
+      label: `${type} payment methods`,
+    })),
   ]);
 }
 
@@ -1081,6 +1103,7 @@ function buildCounts(lists, {
     countries: n('countries'),
     accountingPeriods: n('accountingPeriods'),
     vatReturns: n('vatReturns'),
+    paymentMethods: n('paymentMethods'),
     invoices: invoicesTotal,
     invoicesSoftDeleted,
     quotes: quotesTotal,

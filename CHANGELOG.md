@@ -2,6 +2,11 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.25.0] - 2026-12-15
+
+### Added
+- **Payment methods are synced.** On each run, both of KashFlow's lists (`GET /paymentmethods/invoice` and `/paymentmethods/purchase`) go into the new `paymentmethods` collection, from `@cappytech/hcs-schemas` 3.5.0. Each row is tagged with the list it came from (`Type`) and keyed on `Type` + `Id`. This lets hcs-app show a payment's method by name instead of the bare Id that `PaymentLines[].Method` holds. Like the other reference lists, a failed fetch is logged as a warning and doesn't stop the run.
+
 ## [0.24.3] - 2026-12-15
 
 ### Added

@@ -79,6 +79,8 @@ function fakeKashflow() {
     countries: { list: list([{ Code: 'GB' }]) },
     accountingPeriods: { list: list([{ Id: 1 }]) },
     vatReturns: { list: list([{ Id: 3 }]) },
+    // Two lists; Id 1 appears in both, so the key must be (Type, Id).
+    paymentMethods: { list: byKey({ invoice: [{ Id: 1, Name: 'BACS' }, { Id: 2, Name: 'Cheque' }], purchase: [{ Id: 1, Name: 'BACS' }] }) },
     invoices: {
       listAll: async ({ customerCode }) => structuredClone({
         C1: [{ Id: 201, Number: 1 }, { Id: 202, Number: 2 }, { Number: 3 }],
@@ -190,7 +192,7 @@ describe('run() end to end', () => {
       bankTransactions: 3, bankTransactionsFetched: 3, bankTransactionsSoftDeleted: 0,
       bankReconciliations: 1,
       journals: 1, products: 1, purchaseOrders: 1, quoteCategories: 1, purchaseOrderCategories: 1,
-      currencies: 0, countries: 1, accountingPeriods: 1, vatReturns: 1,
+      currencies: 0, countries: 1, accountingPeriods: 1, vatReturns: 1, paymentMethods: 3,
       invoices: 4, invoicesSoftDeleted: 0, quotes: 3, quotesSoftDeleted: 0, purchases: 2, purchasesSoftDeleted: 0,
     });
   });
@@ -232,6 +234,14 @@ describe('run() end to end', () => {
     expect(writesFor('PurchaseOrder').map((w) => w.filter)).toEqual([{ Number: 5 }]);
     expect(writesFor('Country').map((w) => w.filter)).toEqual([{ Code: 'GB' }]);
     expect(writesFor('Currency')).toEqual([]);
+  });
+
+  it('keys payment methods on (Type, Id) and tags each row with its list', () => {
+    const pm = writesFor('PaymentMethod');
+    expect(pm.map((w) => w.filter)).toEqual([
+      { Type: 'invoice', Id: 1 }, { Type: 'invoice', Id: 2 }, { Type: 'purchase', Id: 1 },
+    ]);
+    expect(pm.map((w) => w.rawSet.Type)).toEqual(['invoice', 'invoice', 'purchase']);
   });
 
   it('keys nominals on Id or Code and skips rows with neither', () => {
@@ -370,12 +380,14 @@ describe('run() end to end', () => {
   it('summarises Mongo writes per collection and captures upsert filters', () => {
     expect(Object.keys(result.mongo).sort()).toEqual([
       'accountingPeriods', 'bankAccounts', 'bankReconciliations', 'bankTransactions', 'countries',
-      'customers', 'invoices', 'journals', 'nominals', 'products', 'projects', 'purchaseOrderCategories',
+      'customers', 'invoices', 'journals', 'nominals', 'paymentMethods', 'products', 'projects', 'purchaseOrderCategories',
       'purchaseOrders', 'purchases', 'quoteCategories', 'quotes', 'suppliers', 'vatRates', 'vatReturns',
     ]);
     expect(result.mongo.bankTransactions.upserted).toBe(3);
     // Accumulated across both accounts, not overwritten by the last one.
     expect(result.mongoUpserts.bankTransactions.filters).toHaveLength(3);
+    // Both payment-method lists accumulate under one key too.
+    expect(result.mongo.paymentMethods.upserted).toBe(3);
   });
 
   it('audits every write as a create under this run', () => {
