@@ -540,6 +540,24 @@ PurchaseOrderSchema.statics.syncConfig = {
 export const PurchaseOrder =
   mongoose.models.purchaseorder || mongoose.model('purchaseorder', PurchaseOrderSchema);
 
+// ── PaymentMethod ───────────────────────────────────────────────────────
+// The names behind invoice/purchase PaymentLines[].Method, which KashFlow
+// stores as a bare Id. Two lists (GET /paymentmethods/invoice and /purchase),
+// so rows carry Type and the key is (Type, Id). Not listOnly: run.js upserts
+// each type with its own scope.
+
+const PaymentMethodSchema = buildSchema(schemas.paymentMethod);
+
+PaymentMethodSchema.statics.syncConfig = {
+  summaryKey: 'paymentMethods',
+  keyField: 'Id',
+  scopeFields: ['Type'],
+  protectedFields: [],
+};
+
+export const PaymentMethod =
+  mongoose.models.paymentmethod || mongoose.model('paymentmethod', PaymentMethodSchema);
+
 // ── QuoteCategory / PurchaseOrderCategory ───────────────────────────────
 
 const QuoteCategorySchema = buildSchema(schemas.quoteCategory);
@@ -646,6 +664,7 @@ const models = {
   Product,
   PurchaseOrder,
   QuoteCategory,
+  PaymentMethod,
   PurchaseOrderCategory,
   Currency,
   Country,
