@@ -45,7 +45,7 @@
     <div>
       <label class="field-label" for="cronStale">Health stale window (ms)</label>
       <input id="cronStale" name="healthStaleMs" type="number" min="0" step="1000" class="field" value="<%= typeof cronConfig?.healthStaleMs === 'number' ? cronConfig.healthStaleMs : 0 %>" <%= settingsEditable ? '' : 'disabled' %> />
-      <p class="field-help">Above 0, <span class="font-mono">/cron/health</span> reports unhealthy when the schedule has done nothing for this long.</p>
+      <p class="field-help"><span class="font-mono">/cron/health</span> reports unhealthy when there has been no successful run for this long. 0 uses the default: three times the gap between scheduled runs (3 hours for hourly).</p>
     </div>
 
     <button type="submit" class="btn btn-primary" <%= settingsEditable ? '' : 'disabled' %>>Save</button>
@@ -80,6 +80,9 @@
          ['Last run started', when(hState.lastRunStartedAt)],
          ['Last run finished', when(hState.lastRunFinishedAt)],
          ['Last run result', hState.lastRunStatus ? statusBadge(hState.lastRunStatus).label : '—'],
+         ['Last successful run', when(health.lastSuccessAt)],
+         ['Failed runs in a row', health.enabled ? String(health.consecutiveFailures || 0) + (health.failureThreshold ? ' (unhealthy at ' + health.failureThreshold + ')' : '') : '—'],
+         ['Stale after', health.enabled && health.staleWindowMs ? (health.staleWindowMs >= 3600000 ? Math.round(health.staleWindowMs / 360000) / 10 + ' hours' : Math.round(health.staleWindowMs / 60000) + ' minutes') + ' without a successful run' : '—'],
        ]; %>
     <% rows.forEach(([label, value]) => { %>
       <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2">
@@ -95,7 +98,7 @@
     <% } %>
   </dl>
   <details class="mt-4">
-    <summary class="details-toggle">Raw health data (as <span class="font-mono">/cron/health</span> returns it)</summary>
+    <summary class="details-toggle">Raw health data (<span class="font-mono">/cron/health</span> returns this without the run error)</summary>
     <pre class="code-block"><%= JSON.stringify(cronHealth, null, 2) %></pre>
   </details>
 </section>

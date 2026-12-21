@@ -1,4 +1,5 @@
 import logger from '../util/logger.js';
+import { notifyStaffologyFailed, notifyStaffologyRecovered } from '../server/notify.js';
 import { resolveStaffologySettings, staffologyMayBeConfigured } from './settings.js';
 
 /**
@@ -21,7 +22,22 @@ export const state = {
   settingsSource: null,
   /** true when the last check found no key anywhere */
   notConfigured: false,
+  /** failed pulls in a row; Discord hears about the first and the recovery */
+  consecutiveFailures: 0,
 };
+
+// Discord only on the first failure of a streak and on the recovery after it,
+// so a pull that fails every hour alerts once, not every hour.
+function recordFailure(requestedBy) {
+  state.consecutiveFailures += 1;
+  if (state.consecutiveFailures === 1) notifyStaffologyFailed({ error: state.lastError, requestedBy });
+}
+
+function recordSuccess(requestedBy) {
+  const failures = state.consecutiveFailures;
+  state.consecutiveFailures = 0;
+  if (failures > 0) notifyStaffologyRecovered({ failures, requestedBy });
+}
 
 /** Cheap check for the dashboard: is there anywhere a key could come from? */
 export const isStaffologyConfigured = () => staffologyMayBeConfigured();
@@ -39,6 +55,7 @@ export async function triggerStaffologySync({ requestedBy = 'system', run, resol
     state.lastRunAt = Date.now();
     state.isRunning = false;
     logger.warn({ requestedBy, err: state.lastError }, 'Staffology sync skipped');
+    recordFailure(requestedBy);
     return { started: false, reason: 'settings-unavailable', promise: Promise.resolve(null) };
   }
   if (!settings) {
@@ -56,10 +73,13 @@ export async function triggerStaffologySync({ requestedBy = 'system', run, resol
       state.lastResult = result;
       state.lastError = result.errors.length ? `${result.errors.length} step(s) failed: ${result.errors[0].message}` : null;
       logger.info({ requestedBy, source: settings.source, employees: result.employees, payRuns: result.payRuns, entries: result.entries, errors: result.errors.length }, 'Staffology sync finished');
+      if (state.lastError) recordFailure(requestedBy);
+      else recordSuccess(requestedBy);
       return result;
     } catch (err) {
       state.lastError = err?.message || 'Staffology sync failed';
       logger.error({ requestedBy, err: state.lastError }, 'Staffology sync failed');
+      recordFailure(requestedBy);
       return null;
     } finally {
       state.lastRunAt = Date.now();

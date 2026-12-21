@@ -27,7 +27,12 @@ const config = {
   cronEnabled: String(process.env.CRON_ENABLED || '').toLowerCase() === 'true' || process.env.CRON_ENABLED === '1',
   cronSchedule: process.env.CRON_SCHEDULE || '0 * * * *',
   cronTimezone: process.env.CRON_TIMEZONE || 'Europe/London',
-  cronHealthStaleMs: Number(process.env.CRON_HEALTH_STALE_MS || 0),
+  // /cron/health stale window. 0 or unset = 3x the longest gap between
+  // scheduled runs (3h for hourly); above 0 = that many ms; below 0 = off.
+  cronHealthStaleMs: numberEnv('CRON_HEALTH_STALE_MS', 0),
+  // /cron/health turns 503 once this many scheduled runs in a row have failed.
+  // One failure never does. 0 turns the check off.
+  cronHealthFailureThreshold: numberEnv('CRON_HEALTH_FAILURE_THRESHOLD', 3),
 
   // How long a bank transaction must stay absent from KashFlow before the sweep
   // soft-deletes it. KashFlow paginates the largest account over ~40 requests

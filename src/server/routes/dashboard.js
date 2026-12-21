@@ -8,6 +8,7 @@ import {
   isRunning, lastRun, lastCounts, lastError, logs, dedupRunning, lastDedupResult,
   getEffectiveCronConfig, currentCronHealth, computeNextCronRunAtMs, triggerSync, runDashboardDedup,
 } from '../syncController.js';
+import { publicCronHealth } from '../cron.js';
 import { state as staffology, isStaffologyConfigured, triggerStaffologySync } from '../../staffology/controller.js';
 
 const syncLimiter = rateLimit({ windowMs: 60_000, max: 5, standardHeaders: true, legacyHeaders: false, message: 'Too many requests, please slow down.' });
@@ -15,16 +16,21 @@ const dedupLimiter = rateLimit({ windowMs: 300_000, max: 3, standardHeaders: tru
 
 const router = express.Router();
 
+// Always 200 (CI's deploy check reads .status). Public, so cron carries the
+// same trimmed view as /cron/health: no run error text or run id.
 router.get('/health', (_req, res) => {
   const cronHealth = currentCronHealth();
-  res.json({ status: 'ok', isRunning, lastRun, cron: cronHealth });
+  res.json({ status: 'ok', isRunning, lastRun, cron: publicCronHealth(cronHealth) });
 });
 
+// Docker's healthcheck and outside uptime monitors read the status code: 503
+// when the schedule is on and the sync is broken (no job, no successful run in
+// the stale window, or several failed runs in a row). See getCronHealth().
 router.get('/cron/health', (_req, res) => {
   const cronHealth = currentCronHealth();
 
   const isOk = cronHealth.status === 'ok' || cronHealth.status === 'disabled';
-  res.status(isOk ? 200 : 503).json(cronHealth);
+  res.status(isOk ? 200 : 503).json(publicCronHealth(cronHealth));
 });
 // Simple logs stub (extend later) — admin only: log lines can contain
 // supplier/customer details from sync runs.

@@ -85,6 +85,7 @@ export function currentCronHealth(eff = getEffectiveCronConfig()) {
     schedule: eff.schedule,
     timezone: eff.timezone,
     staleMs: eff.healthStaleMs,
+    failureThreshold: config.cronHealthFailureThreshold,
   });
 }
 
@@ -97,6 +98,7 @@ export function applyCronConfig() {
     schedule: eff.schedule,
     timezone: eff.timezone,
     staleMs: eff.healthStaleMs,
+    failureThreshold: config.cronHealthFailureThreshold,
     triggerSync,
   });
 }

@@ -2,6 +2,17 @@
 
 All notable changes to hcs-sync will be documented here. Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.26.0] - 2026-12-21
+
+### Added
+- **Staffology pull failures reach Discord.** A failed pull (the run throws, a step fails, or hcs-app does not answer for the key) posts a red "Staffology pull failed" alert, in the same style as a failed KashFlow run, and a "Staffology pull recovered" alert the next time it works. Only the first failure of a streak alerts, so a pull that fails every hour does not repeat.
+- **`CRON_HEALTH_FAILURE_THRESHOLD`** (default 3; 0 turns it off): `/cron/health` answers 503 once this many scheduled runs in a row have failed.
+- The settings page's schedule health card shows the last successful run, failed runs in a row and the stale window.
+
+### Changed
+- **`/cron/health` now tells the truth about a broken sync.** With the schedule on it answers 503 when no job is running, when the last few runs all failed, or when there has been no successful run within the stale window. Before, a schedule whose runs failed every time still answered 200. One failed run never flips it. The body gives `status`, `reason`, `lastSuccessAt`, `consecutiveFailures`, `staleWindowMs` and `failureThreshold`, and no longer includes the last run's error or id. It still answers 200 when the schedule is off. `/health` still always answers 200, but its `cron` field now carries the same trimmed view, so the public page no longer shows the last run's error text either.
+- **`CRON_HEALTH_STALE_MS` now has a default.** Unset or 0 means three times the longest gap between scheduled runs (3 hours for the default hourly schedule), counted from the last successful run, or from when the scheduler started if there has been none. Above 0 sets the window in ms; below 0 turns the stale check off. Before, 0 turned it off and the window was measured from any cron activity, successful or not.
+
 ## [0.25.0] - 2026-12-15
 
 ### Added

@@ -167,6 +167,112 @@ describe('src/server/cron.js', () => {
     });
   });
 
+  describe('honest health', () => {
+    const HOUR = 60 * 60 * 1000;
+    const ok = () => vi.fn().mockResolvedValue({ started: true, runId: 'r', promise: Promise.resolve() });
+    const fail = () => vi.fn().mockImplementation(async () => {
+      const p = Promise.reject(new Error('boom'));
+      p.catch(() => {});
+      return { started: true, runId: 'r', promise: p };
+    });
+    const health = (extra = {}) => cronMod.getCronHealth({ enabled: true, schedule: '0 * * * *', timezone: 'UTC', ...extra });
+    const start = () => cronMod.startCron({ enabled: true, schedule: '0 * * * *', timezone: 'UTC', triggerSync: vi.fn() });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('defaults the stale window to 3x the schedule interval (3h for hourly)', () => {
+      expect(cronMod.defaultStaleMs('0 * * * *', 'Europe/London')).toBe(3 * HOUR);
+      expect(cronMod.defaultStaleMs('*/15 * * * *', 'UTC')).toBe(45 * 60 * 1000);
+      expect(cronMod.defaultStaleMs('not a cron')).toBe(3 * HOUR);
+      expect(cronMod.resolveStaleMs(0, '0 * * * *', 'UTC')).toBe(3 * HOUR);
+      expect(cronMod.resolveStaleMs(undefined, '0 * * * *', 'UTC')).toBe(3 * HOUR);
+      expect(cronMod.resolveStaleMs(60_000, '0 * * * *', 'UTC')).toBe(60_000);
+      expect(cronMod.resolveStaleMs(-1, '0 * * * *', 'UTC')).toBe(0);
+      expect(health().staleWindowMs).toBe(3 * HOUR);
+    });
+
+    it('is ok inside the default window and stale beyond it with no successful run', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+      start();
+      vi.setSystemTime(new Date('2026-12-21T12:59:00Z'));
+      expect(health().status).toBe('ok');
+      vi.setSystemTime(new Date('2026-12-21T13:01:00Z'));
+      const h = health();
+      expect(h.status).toBe('stale');
+      expect(h.reason).toMatch(/no successful run/);
+      expect(h.lastSuccessAt).toBeNull();
+    });
+
+    it('counts the stale window from the last successful run', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+      start();
+      vi.setSystemTime(new Date('2026-12-21T12:00:00Z'));
+      await cronMod.runCronTick(ok());
+      vi.setSystemTime(new Date('2026-12-21T14:30:00Z'));
+      expect(health().status).toBe('ok');
+      expect(health().lastSuccessAt).toBe(new Date('2026-12-21T12:00:00Z').getTime());
+      vi.setSystemTime(new Date('2026-12-21T15:01:00Z'));
+      expect(health().status).toBe('stale');
+    });
+
+    it('stays ok after one failed run', async () => {
+      start();
+      await cronMod.runCronTick(fail());
+      const h = health();
+      expect(h.status).toBe('ok');
+      expect(h.consecutiveFailures).toBe(1);
+    });
+
+    it('turns failing after 3 failed runs in a row, and back after a success', async () => {
+      start();
+      const t = fail();
+      await cronMod.runCronTick(t);
+      await cronMod.runCronTick(t);
+      expect(health().status).toBe('ok');
+      await cronMod.runCronTick(t);
+      const h = health();
+      expect(h.status).toBe('failing');
+      expect(h.consecutiveFailures).toBe(3);
+      expect(h.reason).toMatch(/last 3 scheduled runs failed/);
+
+      await cronMod.runCronTick(ok());
+      expect(health().status).toBe('ok');
+      expect(health().consecutiveFailures).toBe(0);
+    });
+
+    it('honours a custom failure threshold, and 0 turns the check off', async () => {
+      start();
+      const t = fail();
+      await cronMod.runCronTick(t);
+      await cronMod.runCronTick(t);
+      expect(health({ failureThreshold: 2 }).status).toBe('failing');
+      await cronMod.runCronTick(t);
+      expect(health({ failureThreshold: 0 }).status).toBe('ok');
+    });
+
+    it('does not count a skipped tick as a failure', async () => {
+      start();
+      await cronMod.runCronTick(vi.fn().mockResolvedValue({ started: false, reason: 'already-running' }));
+      expect(health().consecutiveFailures).toBe(0);
+    });
+
+    it('keeps run errors out of the public health body', async () => {
+      start();
+      await cronMod.runCronTick(fail());
+      const pub = cronMod.publicCronHealth(health());
+      expect(JSON.stringify(pub)).not.toContain('boom');
+      expect(pub).toMatchObject({ status: 'ok', consecutiveFailures: 1 });
+      expect(pub).toHaveProperty('lastSuccessAt');
+      expect(pub).toHaveProperty('reason');
+    });
+
+    it('is disabled (healthy) when cron is off', () => {
+      expect(cronMod.getCronHealth({ enabled: false }).status).toBe('disabled');
+    });
+  });
+
   // ── Tick execution tests (using real cron with per-second schedule) ────
 
   describe('tick execution', () => {

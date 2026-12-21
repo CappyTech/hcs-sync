@@ -91,6 +91,7 @@ const STATUS = {
   disabled: { label: 'Off', tone: 'muted' },
   interrupted: { label: 'Interrupted', tone: 'warn' },
   stale: { label: 'Stale', tone: 'warn' },
+  failing: { label: 'Failing', tone: 'bad' },
   warn: { label: 'Warning', tone: 'warn' },
   failed: { label: 'Failed', tone: 'bad' },
   error: { label: 'Error', tone: 'bad' },
