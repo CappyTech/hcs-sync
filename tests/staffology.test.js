@@ -4,6 +4,13 @@ vi.mock('../src/util/logger.js', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+const notifyStaffologyFailed = vi.fn();
+const notifyStaffologyRecovered = vi.fn();
+vi.mock('../src/server/notify.js', () => ({
+  notifyStaffologyFailed: (...a) => notifyStaffologyFailed(...a),
+  notifyStaffologyRecovered: (...a) => notifyStaffologyRecovered(...a),
+}));
+
 const httpGet = vi.fn();
 vi.mock('axios', () => ({
   default: { create: vi.fn(() => ({ get: (...a) => httpGet(...a) })) },
@@ -339,6 +346,54 @@ describe('staffology controller', () => {
     expect(state.lastError).toBe('down');
     expect(state.isRunning).toBe(false);
     config.staffologyApiKey = prev;
+  });
+});
+
+describe('staffology failure alerts', () => {
+  const settings = async () => ({ apiKey: 'k', employerId: 'er', source: 'env' });
+  const good = async () => ({ errors: [], employees: {}, payRuns: {}, entries: {} });
+  const bad = async () => { throw new Error('down'); };
+  const pull = async (run) => (await triggerStaffologySync({ run, resolveSettings: settings })).promise;
+
+  beforeEach(() => {
+    config.staffologyApiKey = 'k';
+    state.consecutiveFailures = 0;
+    notifyStaffologyFailed.mockClear();
+    notifyStaffologyRecovered.mockClear();
+  });
+
+  it('alerts once on the first failure, not again until it recovers', async () => {
+    await pull(bad);
+    expect(notifyStaffologyFailed).toHaveBeenCalledTimes(1);
+    expect(notifyStaffologyFailed).toHaveBeenCalledWith({ error: 'down', requestedBy: 'system' });
+    await pull(bad);
+    await pull(bad);
+    expect(notifyStaffologyFailed).toHaveBeenCalledTimes(1);
+    expect(state.consecutiveFailures).toBe(3);
+    expect(notifyStaffologyRecovered).not.toHaveBeenCalled();
+
+    await pull(good);
+    expect(notifyStaffologyRecovered).toHaveBeenCalledTimes(1);
+    expect(notifyStaffologyRecovered).toHaveBeenCalledWith({ failures: 3, requestedBy: 'system' });
+    await pull(good);
+    expect(notifyStaffologyRecovered).toHaveBeenCalledTimes(1);
+
+    await pull(bad);
+    expect(notifyStaffologyFailed).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats failed steps and unreadable settings as failures', async () => {
+    await pull(async () => ({ errors: [{ where: 'x', message: 'step broke' }], employees: {}, payRuns: {}, entries: {} }));
+    expect(notifyStaffologyFailed).toHaveBeenCalledTimes(1);
+    await triggerStaffologySync({ run: good, resolveSettings: async () => { throw new Error('hcs-app down'); } });
+    expect(notifyStaffologyFailed).toHaveBeenCalledTimes(1);
+    expect(state.consecutiveFailures).toBe(2);
+  });
+
+  it('sends nothing for a clean pull with no earlier failure', async () => {
+    await pull(good);
+    expect(notifyStaffologyFailed).not.toHaveBeenCalled();
+    expect(notifyStaffologyRecovered).not.toHaveBeenCalled();
   });
 });
 

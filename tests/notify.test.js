@@ -15,7 +15,7 @@ vi.mock('../src/util/logger.js', () => {
 vi.mock('../src/util/discord.js', () => ({ sendDiscord: vi.fn(() => Promise.resolve(true)) }));
 
 import { sendDiscord } from '../src/util/discord.js';
-import { notifyRunCompleted, collectRunWarnings } from '../src/server/notify.js';
+import { notifyRunCompleted, collectRunWarnings, notifyStaffologyFailed, notifyStaffologyRecovered } from '../src/server/notify.js';
 
 const counts = { customers: 5, quotes: 10 };
 
@@ -110,5 +110,20 @@ describe('notifyRunCompleted()', () => {
   it('posts a plain Completed for a clean run with changes', () => {
     notifyRunCompleted({ result: {}, prevCounts: counts, counts: { ...counts, quotes: 11 }, requestedBy: 'cron' });
     expect(sendDiscord.mock.calls[0][0].title).toBe('HCS Sync — Completed');
+  });
+});
+
+describe('Staffology pull alerts', () => {
+  it('posts a red failure and an emerald recovery', () => {
+    notifyStaffologyFailed({ error: 'down', requestedBy: 'cron' });
+    notifyStaffologyRecovered({ failures: 2, requestedBy: 'cron' });
+    expect(sendDiscord).toHaveBeenCalledTimes(2);
+    const [failed, recovered] = sendDiscord.mock.calls.map((c) => c[0]);
+    expect(failed).toMatchObject({ ok: false });
+    expect(failed.title).toMatch(/Staffology pull failed/);
+    expect(failed.description).toContain('down');
+    expect(recovered).toMatchObject({ ok: true });
+    expect(recovered.title).toMatch(/Staffology pull recovered/);
+    expect(recovered.description).toContain('2 failed');
   });
 });

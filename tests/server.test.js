@@ -99,6 +99,7 @@ vi.mock('../src/server/cron.js', () => ({
   stopCron:  vi.fn(),
   getCronHealth: vi.fn(() => ({ status: 'disabled' })),
   getCronState:  vi.fn(),
+  publicCronHealth: vi.fn((h) => h),
 }));
 
 vi.mock('../src/server/settingsStore.js', () => ({

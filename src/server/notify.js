@@ -209,3 +209,27 @@ export function notifyRunFailed({ error, requestedBy }) {
     fields: [{ name: 'Trigger', value: String(requestedBy || 'unknown'), inline: true }],
   }).catch(() => {});
 }
+
+/**
+ * Post the Discord alert for a failed Staffology pull. The controller calls it
+ * only on the first failure of a streak, so an hourly failure does not repeat.
+ */
+export function notifyStaffologyFailed({ error, requestedBy }) {
+  sendDiscord({
+    ok: false,
+    title: `${syncLabel()} — Staffology pull failed`,
+    description: `${error || 'Staffology pull failed — see the logs for details.'}\n\n`
+      + 'No further alerts until it succeeds again.',
+    fields: [{ name: 'Trigger', value: String(requestedBy || 'unknown'), inline: true }],
+  }).catch(() => {});
+}
+
+/** Post the Discord alert for the first good Staffology pull after a failure. */
+export function notifyStaffologyRecovered({ failures, requestedBy }) {
+  sendDiscord({
+    ok: true,
+    title: `${syncLabel()} — Staffology pull recovered`,
+    description: `The Staffology pull worked again after ${failures} failed attempt(s).`,
+    fields: [{ name: 'Trigger', value: String(requestedBy || 'unknown'), inline: true }],
+  }).catch(() => {});
+}
