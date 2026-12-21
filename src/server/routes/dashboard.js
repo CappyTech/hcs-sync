@@ -16,9 +16,11 @@ const dedupLimiter = rateLimit({ windowMs: 300_000, max: 3, standardHeaders: tru
 
 const router = express.Router();
 
+// Always 200 (CI's deploy check reads .status). Public, so cron carries the
+// same trimmed view as /cron/health: no run error text or run id.
 router.get('/health', (_req, res) => {
   const cronHealth = currentCronHealth();
-  res.json({ status: 'ok', isRunning, lastRun, cron: cronHealth });
+  res.json({ status: 'ok', isRunning, lastRun, cron: publicCronHealth(cronHealth) });
 });
 
 // Docker's healthcheck and outside uptime monitors read the status code: 503

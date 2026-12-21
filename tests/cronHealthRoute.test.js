@@ -72,4 +72,10 @@ describe('GET /cron/health', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
   });
+
+  it('never shows the run error or run id on /health either', async () => {
+    const res = await supertest(app).get('/health');
+    expect(JSON.stringify(res.body)).not.toContain('secret detail');
+    expect(JSON.stringify(res.body)).not.toContain('run-1');
+  });
 });
